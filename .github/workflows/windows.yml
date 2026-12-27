@@ -30,6 +30,8 @@ jobs:
           } finally {
             if (!$p.HasExited) { $p.Kill() }
           }
+      - name: Test verified replacement and restart on Windows
+        run: dotnet run --project Tests -- --windows-update
       - uses: actions/upload-artifact@v4
         with:
           name: preview

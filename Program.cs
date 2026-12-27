@@ -4,10 +4,13 @@ using System.Text.Json;
 static class Program {
     [STAThread] static void Main(){
         using var mutex=new Mutex(true,@"Local\TarkovPlusPrice",out bool first);
+        if(!first&&Environment.GetCommandLineArgs().Contains("--updated")){
+            try{first=mutex.WaitOne(TimeSpan.FromSeconds(12));}catch(AbandonedMutexException){first=true;}
+        }
         if(!first){MessageBox.Show("Tarkov++ уже запущен. Проверьте панель задач.");return;}
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
-        Application.Run(new Dashboard());
+        try{Application.Run(new Dashboard());}finally{mutex.ReleaseMutex();}
     }
 }
 
@@ -21,6 +24,9 @@ class Dashboard:Form {
     readonly ListBox results=new();
     readonly Label state=new(),ocr=new(),sample=new(),details=new(),value=new(),market=new(),best=new(),seller=new(),count=new(),hint=new();
     readonly Label[] offers=Enumerable.Range(0,8).Select(_=>new Label()).ToArray();
+    readonly Button update=new();
+    readonly CancellationTokenSource lifetime=new();
+    Release? availableRelease;
     readonly Button sync=new(),key=new();
     readonly Button[] modes=[new(),new(),new()],langs=[new(),new()];
     readonly System.Windows.Forms.Timer refresh=new(){Interval=900000}, hide=new(){Interval=4500};
@@ -103,11 +109,14 @@ class Dashboard:Form {
         Add(details,410,462,484,25,"",9,false,Surface,Muted);
         for(int j=0;j<offers.Length;j++)
             Add(offers[j],410+245*(j/4),489+27*(j%4),239,27,"",10,false,Surface);
-        Add(new Label(),24,619,900,28,"Tarkov.dev     /     Цены за единицу до комиссии     •     За слот учитывается лучшая цена     •     Обновление каждые 15 мин",9,false,Ink,Muted);
+        Add(new Label(),24,617,558,34,"Tarkov.dev   /   Цена за единицу до комиссии   •   Обновление каждые 15 мин",9,false,Ink,Muted);
+        Add(update,590,616,326,36,$"v{Release.Current}    ·    Проверить обновления",10,true,Field);
+        update.Click+=async (_,_)=>await UpdateApp(false);
         AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
         Shown+=async (_,_)=>{
             var area=Screen.FromControl(this).WorkingArea;
             if(Height>area.Height||Width>area.Width){Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));Location=area.Location;}
+            if(!Environment.GetCommandLineArgs().Contains("--ui-test"))_=UpdateApp(true);
             results.ItemHeight=LogicalToDeviceUnits(50);Setup();await LoadMode();refresh.Start();
             if(Environment.GetCommandLineArgs().Contains("--ui-test")){
                 if(catalog==null)Environment.Exit(2);
@@ -123,6 +132,13 @@ class Dashboard:Form {
                 DrawToBitmap(bmp,new Rectangle(Point.Empty,Size));
                 bmp.Save("window.png",System.Drawing.Imaging.ImageFormat.Png);
                 query.Text="M4A1";
+                var options=catalog.Alternatives("M4A1")!;
+                popup.Present(new Point(120,100),"PvP    /    3 совп.    ·    до комиссии",options.VariantText(true),Accent,true);
+                using(var multi=new Bitmap(popup.Width,popup.Height)){
+                    popup.DrawToBitmap(multi,new Rectangle(Point.Empty,popup.Size));
+                    multi.Save("multiple.png",System.Drawing.Imaging.ImageFormat.Png);
+                }
+                popup.Hide();
                 DrawToBitmap(bmp,new Rectangle(Point.Empty,Size));
                 bmp.Save("weapon.png",System.Drawing.Imaging.ImageFormat.Png);
             }
@@ -132,7 +148,41 @@ class Dashboard:Form {
         results.SelectedIndexChanged+=(_,_)=>Display();
         sync.Click+=async (_,_)=>await LoadMode(true);refresh.Tick+=async (_,_)=>await LoadMode(true);
         hide.Tick+=(_,_)=>{popup.Hide();hide.Stop();};
-        FormClosed+=(_,_)=>{UnregisterHotKey(Handle,1);refresh.Dispose();hide.Dispose();popup.Dispose();};
+        FormClosed+=(_,_)=>{lifetime.Cancel();UnregisterHotKey(Handle,1);refresh.Dispose();hide.Dispose();popup.Dispose();};
+    }
+    async Task UpdateApp(bool startup){
+        if(!update.Enabled)return;
+        update.Enabled=false;
+        string? staged=null;
+        try{
+            if(availableRelease==null){
+                update.Text=$"v{Release.Current}    ·    Проверяем версию…";
+                availableRelease=await Release.Latest(lifetime.Token);
+                if(IsDisposed)return;
+                if(availableRelease==null){
+                    update.Text=$"v{Release.Current}    ·    Актуально    ·    Проверить";
+                    return;
+                }
+                update.BackColor=Accent;update.ForeColor=Ink;
+                update.Text=$"v{Release.Current}    →    Обновить до {availableRelease.Version}";
+                return;
+            }
+            update.Text="Загрузка обновления…";
+            staged=await availableRelease.Download(new Progress<int>(p=>{
+                if(!IsDisposed&&!update.Enabled)update.Text=$"Загрузка обновления    {p}%";
+            }),lifetime.Token);
+            if(IsDisposed)return;
+            Release.Restart(staged);
+            staged=null;
+            Close();
+        }catch(Exception e){
+            if(IsDisposed)return;
+            update.Text=availableRelease==null?$"v{Release.Current}   ·   Повторить проверку":"Повторить обновление";
+            if(!startup)MessageBox.Show(this,e.Message+"\nПроверьте доступ к GitHub и права записи в папку приложения.","Обновление Tarkov++",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+        }finally{
+            if(staged!=null)try{File.Delete(staged);}catch(IOException){}
+            if(!IsDisposed)update.Enabled=true;
+        }
     }
     string Title(Item i)=>lang==0?i.Ru:i.En;
     void DrawRow(object? sender,DrawItemEventArgs e){
@@ -255,7 +305,7 @@ class Dashboard:Form {
         base.WndProc(ref m);
     }
     async Task Check(){
-        scanning=true;hide.Stop();popup.Hide();
+        scanning=true;hide.Stop();hide.Interval=4500;popup.Hide();
         var p=Cursor.Position;var data=catalog;var language=Language;
         try{
             if(data==null)throw new InvalidOperationException("Сначала загрузите цены.");
@@ -265,7 +315,8 @@ class Dashboard:Form {
             if(hit==null)throw new InvalidOperationException("Название не распознано. Дождитесь подсказки и повторите.");
             var i=hit.Item;
             if(hit.Variants!=null){
-                popup.Present(p,language=="ru-RU"?i.Ru:i.En,hit.Range(),Accent);
+                popup.Present(p,$"{Mode}    /    {hit.Variants.Length} совп.    ·    до комиссии",hit.VariantText(language=="ru-RU"),Accent,true);
+                hide.Interval=7500;
                 return;
             }
             popup.Present(p,language=="ru-RU"?i.Ru:i.En,
@@ -284,7 +335,12 @@ class Popup:Form {
         BackColor=Color.FromArgb(20,25,29);Opacity=.96;Padding=new Padding(16);Size=new Size(390,234);AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
         Controls.Add(body);Controls.Add(title);
     }
-    public void Present(Point p,string name,string text,Color color){
+    public void Present(Point p,string name,string text,Color color,bool multi=false){
+        title.Height=LogicalToDeviceUnits(multi?38:82);
+        int width=LogicalToDeviceUnits(multi?472:390);
+        int lines=TextRenderer.MeasureText(text,body.Font,new Size(width-Padding.Horizontal,1000),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
+        ClientSize=new Size(width,Padding.Vertical+title.Height+lines+LogicalToDeviceUnits(16));
+        body.UseMnemonic=title.UseMnemonic=false;
         title.Text=name;title.ForeColor=color;body.Text=text;
         var r=Screen.FromPoint(p).WorkingArea;
         Location=new Point(Math.Max(r.Left,p.X+Width+24<r.Right?p.X+24:p.X-Width-24),Math.Max(r.Top,Math.Min(p.Y+20,r.Bottom-Height)));

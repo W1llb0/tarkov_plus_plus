@@ -18,7 +18,7 @@ static class Scan
         var bits=zoom.LockBits(new Rectangle(0,0,zoom.Width,zoom.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
         byte[] pixels=new byte[bits.Stride*bits.Height];
         try{Marshal.Copy(bits.Scan0,pixels,0,pixels.Length);}finally{zoom.UnlockBits(bits);}
-        string? ambiguous=null;
+        MatchResult? ambiguous=null;
         for(int pass=0;pass<2;pass++){
             if(pass==1){
                 // Retry only failed reads, with light lettering on dark UI inverted.
@@ -47,7 +47,6 @@ static class Scan
             if(found!=null)return found;
             ambiguous??=uncertain;
         }
-        if(ambiguous!=null)throw new InvalidOperationException($"«{ambiguous}» подходит нескольким предметам. Наведите на полное название или уточните в поиске.");
-        return null;
+        return ambiguous;
     }
 }

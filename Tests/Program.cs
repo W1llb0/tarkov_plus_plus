@@ -1,4 +1,9 @@
 using System.Text.Json;
+await UpdateTests.Verify();
+if(args[0]=="--windows-update"){
+    await UpdateTests.Windows();
+    return;
+}
 foreach(var mode in Catalog.Modes){
     byte[] Read(string suffix)=>File.ReadAllBytes(Path.Combine(args[0],"tpp-"+mode+"_items"+suffix));
     var rows=Catalog.Parse(Read(""),Read("_ru"),Read("_en"));
@@ -20,4 +25,23 @@ foreach(var mode in Catalog.Modes){
     if(Fragment.Resolve([new("Штурмовая",12,20,110,15),new("винтовка Colt",12,39,130,15),new("M4A1 5.56x45",12,58,136,15)],c,out _)?.Item!=gun)throw new Exception("wrapped");
     if(!c.Ambiguous("M4A1")||c.Identify("M4A1")!=null)throw new Exception("ambiguous");
     if(c.Identify("Colt M4A1 5.56x45 assault rifle SOPMOD II")==gun)throw new Exception("preset");
+    if(c.Alternatives("M4A1")?.Variants?.Length!=3 || !c.Alternatives("M4A1")!.VariantText(true).Contains("Барахолка"))throw new Exception("three");
+    if(c.Alternatives("ПП-19-01")?.VariantText(true).Contains("Барахолка")!=false)throw new Exception("many");
+    if(c.Alternatives("Штык-нож")?.Variants?.Length!=2)throw new Exception("two");
+    if(c.Alternatives("магазин Витязь 30")?.Variants?.Length!=2)throw new Exception("two magazines");
+    var mag=c.Identify("PP-19-01 Vityaz 9x19 30-round magazine")??throw new Exception("mag");
+    var puf=c.Identify("PP-19-01 Vityaz 9x19 PUFGUN SG-919 30 30-round magazine")??throw new Exception("puf");
+    var knife=c.Identify("6Kh5 Bayonet")??throw new Exception("knife");
+    var er=c.Identify("ER FULCRUM BAYONET")??throw new Exception("er");
+    foreach(var (sample,expected) in new[]{
+        ("Магазин на ЗО патронов 9х19 для ПП-19-О1 «Витязь» [30/30]",mag),
+        ("Магазин 30 патронов 9x19 ПП-19-01 Витязь",mag),
+        ("Магазин PUFGUN SG-919 З0 на 30 патронов 9х19 для ПП-19-01 Витязь",puf),
+        ("Штык нож 6Х5",knife),("Штык-нож Изделие бх5",knife),
+        ("Штык-нож ER FUICRUM ВАYОNЕТ",er),("Штык нож ER FULCRUM BAYONET (100%)",er)}){
+        if(c.Identify(sample)!=expected)throw new Exception(sample+" -> "+c.Identify(sample));
+    }
+    if(Fragment.Resolve([new("Магазин на 30 патронов",16,18,191,15),new("9x19 для ПП-19-01",214,20,360,15),
+        new("Витязь",161,40,218,14)],c,out _)?.Item!=mag)throw new Exception("split");
+    if(c.Identify("Магазин на 20 патронов 9x19 для ПП-19-01 Витязь")==mag)throw new Exception("capacity");
 }
