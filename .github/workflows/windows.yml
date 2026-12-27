@@ -1,0 +1,32 @@
+name: Windows startup
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet publish TarkovPlus.csproj -c Release -o dist -p:DebugType=None
+      - name: Check main window and first catalog
+        shell: pwsh
+        run: |
+          $p = Start-Process .\dist\TarkovPlus.exe -PassThru
+          try {
+            for ($n=0; $n -lt 55; $n++) {
+              Start-Sleep -Seconds 2
+              $p.Refresh()
+              if ($p.HasExited) { throw "Early exit $($p.ExitCode)" }
+              if ($p.MainWindowTitle -like 'Tarkov++*' -and $p.Responding -and (Test-Path "$env:LOCALAPPDATA\TarkovPlus\regular.json")) {
+                Write-Host "Window responsive and PvP cache created"
+                return
+              }
+            }
+            throw "Window or cache missing"
+          } finally {
+            if (!$p.HasExited) { $p.Kill() }
+          }
