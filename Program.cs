@@ -84,8 +84,9 @@ class Dashboard:Form {
         key.LostFocus+=(_,_)=>{if(recording)Record(false);};
         Deactivate+=(_,_)=>{if(recording)Record(false);};
         Add(ocr,24,155,892,40,"",10,false,Ink,Mint);
-        Add(query,52,228,292,26,"",11,false,Field);query.BorderStyle=BorderStyle.None;
-        query.PlaceholderText="Найти предмет или модель";query.AccessibleName="Поиск по названию";
+        Add(new Label(),50,218,58,43,"Поиск",10,true,Field,Muted);
+        Add(query,112,228,236,26,"",11,false,Field);query.BorderStyle=BorderStyle.None;
+        query.PlaceholderText="Предмет или модель";query.AccessibleName="Поиск по названию";
         Add(count,42,267,310,25,"",9,true,Surface,Muted);
         Add(results,32,297,332,305,"",10,false,Surface);
         results.DrawMode=DrawMode.OwnerDrawFixed;results.ItemHeight=50;results.DrawItem+=DrawRow;

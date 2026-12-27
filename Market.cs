@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 
 record Item(string Ru, string En, string[] Aliases, int Slots, int Flea, bool Banned,
-            DateTimeOffset? Updated, string Trader, int Best, string Offers)
+            DateTimeOffset? Updated, string Trader, int Best, string Offers,bool Gun=false)
 {
     public int Slot => Math.Max(Flea, Best) / Slots;
     public string Market => Banned ? "Запрещено" : Flea > 0 ? Money(Flea) : "Нет цены";
@@ -26,7 +26,7 @@ partial class Catalog(Item[] rows)
 
     public IEnumerable<Item> Search(string s){
         var k=Fold(Key(s));
-        return Items.Where(i=>searchIndex[i].Any(a=>a.Contains(k))).OrderByDescending(i=>searchIndex[i].Contains(k)).ThenBy(i=>i.Ru.Length).Take(40);
+        return Items.Where(i=>searchIndex[i].Any(a=>a.Contains(k))).OrderByDescending(i=>searchIndex[i].Contains(k)).ThenByDescending(i=>i.Gun).ThenBy(i=>i.Ru.Length).Take(40);
     }
 
     public static Item[] Parse(byte[] raw,byte[] ru,byte[] en){
@@ -46,7 +46,8 @@ partial class Catalog(Item[] rows)
             var b=e.GetValueOrDefault(name)??a;
             var aliases=new[]{a,b,r.GetValueOrDefault(shortName)??"",e.GetValueOrDefault(shortName)??""}
                         .Select(Key).Where(x=>x.Length>0).Distinct().ToArray();
-            if(v.GetProperty("types").EnumerateArray().Any(t=>t.GetString()=="gun")){
+            bool gun=v.GetProperty("types").EnumerateArray().Any(t=>t.GetString()=="gun");
+            if(gun){
                 var models=new List<string>();
                 foreach(var (title,shortTitle) in new[]{(a,r.GetValueOrDefault(shortName)),(b,e.GetValueOrDefault(shortName))}){
                     if(string.IsNullOrWhiteSpace(shortTitle))continue;
@@ -67,7 +68,7 @@ partial class Catalog(Item[] rows)
             list.Add(new(a,b,aliases,Math.Max(1,v.GetProperty("width").GetInt32()*v.GetProperty("height").GetInt32()),
                 banned?0:v.GetProperty("lastLowPrice").Deserialize<int?>()??0,banned,
                 v.GetProperty("updated").Deserialize<DateTimeOffset?>(),best.Who??"Торговцы",best.Rub,
-                string.Join("   ·   ",offers.Select(o=>o.Who+" "+(o.Currency=="RUB"?Item.Money(o.Rub):o.Native+" "+o.Currency)))));
+                string.Join("   ·   ",offers.Select(o=>o.Who+" "+(o.Currency=="RUB"?Item.Money(o.Rub):o.Native+" "+o.Currency))),gun));
         }
         if(list.Count<100)throw new InvalidDataException("Каталог неполный");
         return list.ToArray();

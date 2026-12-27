@@ -14,6 +14,7 @@ foreach(var mode in Catalog.Modes){
     }
     Console.WriteLine("Unique RU "+c.Items.Count(i=>c.Identify(i.Ru)==i)+" EN "+c.Items.Count(i=>c.Identify(i.En)==i));
     var gun=c.Identify("Colt M4A1 5.56x45 assault rifle")??throw new Exception("gun");
+    if(c.Search("M4A1").First()!=gun)throw new Exception("weapon priority");
     foreach(var s in new[]{"M4A1 5.56x45","Штурмовая винтовка Colt М4А1 5,56х45","Colt M4A1 5.56x45 assault rifIe","Colt M4A1 5.56x45 assault rifle (30/30)"})
         if(c.Identify(s)!=gun)throw new Exception(s);
     if(Fragment.Resolve([new("Штурмовая",12,20,110,15),new("винтовка Colt",12,39,130,15),new("M4A1 5.56x45",12,58,136,15)],c,out _)?.Item!=gun)throw new Exception("wrapped");
