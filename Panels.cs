@@ -11,7 +11,7 @@ partial class Dashboard{
     static T Put<T>(Form f,T c,int x,int y,int w,int h,string text="") where T:Control{
         c.SetBounds(f.LogicalToDeviceUnits(x),f.LogicalToDeviceUnits(y),f.LogicalToDeviceUnits(w),f.LogicalToDeviceUnits(h));
         if(text!="")c.Text=text;
-        c.ForeColor=White;c.BackColor=c is Label?Ink:Field;
+        c.ForeColor=White;c.BackColor=c is Label or CheckBox?Ink:Field;
         if(c is Label l){l.TextAlign=ContentAlignment.MiddleLeft;l.UseMnemonic=false;}
         if(c is Button b){b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.Cursor=Cursors.Hand;}
         f.Controls.Add(c);return c;
@@ -21,13 +21,16 @@ partial class Dashboard{
         grid.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
         grid.AllowUserToAddRows=grid.AllowUserToDeleteRows=grid.RowHeadersVisible=grid.EnableHeadersVisualStyles=false;
         grid.BackgroundColor=Surface;grid.BorderStyle=BorderStyle.None;grid.GridColor=Field;grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
+        grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None;
+        grid.AlternatingRowsDefaultCellStyle.BackColor=Hex(0x1e2329);
         grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.MultiSelect=false;
-        grid.DefaultCellStyle=new(){BackColor=Surface,ForeColor=White,SelectionBackColor=Field,SelectionForeColor=Accent,Padding=new Padding(3)};
-        grid.ColumnHeadersDefaultCellStyle=new(){BackColor=Field,ForeColor=Accent};
+        grid.DefaultCellStyle=new(){BackColor=Surface,ForeColor=White,SelectionBackColor=Selected,SelectionForeColor=White,Padding=new Padding(3)};
+        grid.ColumnHeadersDefaultCellStyle=new(){BackColor=Field,ForeColor=Muted,Padding=new Padding(3)};
         grid.ColumnHeadersHeight=f.LogicalToDeviceUnits(35);grid.RowTemplate.Height=f.LogicalToDeviceUnits(39);
         foreach(var (name,width) in columns){
             DataGridViewColumn col=name is "+" or "−" or "Готово" or "Выбор"?new DataGridViewButtonColumn{FlatStyle=FlatStyle.Flat}:new DataGridViewTextBoxColumn();
             col.HeaderText=name;col.Name=name;col.Width=f.LogicalToDeviceUnits(width);col.ReadOnly=true;col.SortMode=DataGridViewColumnSortMode.NotSortable;
+            if(col is DataGridViewButtonColumn)col.DefaultCellStyle=new(){BackColor=Field,ForeColor=Mint,Alignment=DataGridViewContentAlignment.MiddleCenter};
             grid.Columns.Add(col);
         }
         grid.Columns[0].AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;
@@ -40,14 +43,17 @@ partial class Dashboard{
     }
     Form Tracker(string initial=""){
         var data=catalog!;
-        var f=Dialog("Запасы • "+Mode,960,630);
-        var filter=Put(f,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},18,18,176,35);
+        var f=Dialog("Запасы • "+Mode,960,680);
+        Put(f,new Label(),18,9,500,40,"Мои запасы   ·   "+Mode).Font=new Font("Segoe UI Semibold",16);
+        var track=Put(f,new Panel(),18,56,924,4);
+        var progress=new Panel{BackColor=Mint,Height=track.Height};track.Controls.Add(progress);
+        var filter=Put(f,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},18,78,176,35);
         filter.Items.AddRange(["Все цели","Каппа","Убежище","Задания","Путь к Каппе"]);filter.SelectedIndex=0;
-        var search=Put(f,new TextBox{PlaceholderText="Предмет, задание или модуль"},212,18,360,34,initial);
-        var only=Put(f,new CheckBox(),593,15,168,34,"Только недостающее");
-        var summary=Put(f,new Label(),770,14,174,36);
-        Put(f,new Label(),18,56,924,34,"+ / −  запас для конкретной цели. Число можно ввести в «Есть». K — задание для Каппы. ◆ — найти в рейде.").ForeColor=Muted;
-        var grid=Table(f,98,510,("Предмет",280),("Цель",242),("Нужно",78),("−",42),("Есть",80),("+",42),("Ещё",72),("Готово",74));
+        var search=Put(f,new TextBox{PlaceholderText="Предмет, задание или модуль"},212,78,360,34,initial);
+        var only=Put(f,new CheckBox(),593,75,210,34,"Только недостающее");
+        var summary=Put(f,new Label(),650,12,292,36);summary.ForeColor=Mint;summary.TextAlign=ContentAlignment.MiddleRight;
+        Put(f,new Label(),18,110,924,34,"+ / −  запас для конкретной цели. Число можно ввести в «Есть». K — задание для Каппы. ◆ — найти в рейде.").ForeColor=Muted;
+        var grid=Table(f,148,510,("Предмет",280),("Цель",242),("Нужно",78),("−",42),("Есть",80),("+",42),("Ещё",72),("Готово",74));
         grid.Columns[4].ReadOnly=false;
         var rows=Book.Goals.Select(g=>(g,items:g.Ids.Select(id=>data.ById.GetValueOrDefault(id)).OfType<Item>().ToArray()))
             .Where(x=>x.items.Length>0).OrderBy(x=>x.g.Kind).ThenBy(x=>x.g.Target).ThenBy(x=>x.items[0].Ru).ToArray();
@@ -66,7 +72,7 @@ partial class Dashboard{
                 row.Tag=g;row.Cells[0].ToolTipText=name;row.Cells[1].ToolTipText=g.Kind+" · "+g.Target;
                 row.Cells[6].Style.ForeColor=have==g.Count?Mint:Accent;
             }
-            summary.Text=$"Собрано целей   {done} / {total}";loading=false;
+            progress.Width=track.Width*done/Math.Max(total,1);summary.Text=$"Выполнено целей   {done} / {total}";loading=false;
         }
         void Change(DataGridViewRow row,int n){
             var g=(Goal)row.Tag!;prefs.Set(g,n);SavePrefs();
@@ -98,13 +104,13 @@ partial class Dashboard{
         for(int j=0;j<5;j++){
             Put(f,new Label(),22,72+j*48,155,35,j==0?"Базовый цвет":"От, ₽");
             if(j>0)numbers.Add(Put(f,new NumericUpDown{Maximum=1000000000,ThousandsSeparator=true,Value=prefs.Thresholds[j-1]},182,76+j*48,170,34));
-            var btn=Put(f,new Button(),374,72+j*48,105,34);
+            var btn=Put(f,new ActionButton(),374,72+j*48,105,34);
             btn.BackColor=Color.FromArgb(unchecked((int)0xff000000)|prefs.Colors[j]);colors.Add(btn);
             btn.Click+=(_,_)=>{using var d=new ColorDialog{Color=btn.BackColor,FullOpen=true};if(d.ShowDialog(f)==DialogResult.OK)btn.BackColor=d.Color;};
         }
         Put(f,new Label(),22,315,317,44,"Скидка на комиссию, %  (0 — без бонусов)");
         var discount=Put(f,new NumericUpDown{Maximum=99,Value=prefs.Discount},374,323,105,32);
-        var save=Put(f,new Button(),22,382,457,48,"Сохранить");save.ForeColor=Ink;save.BackColor=Accent;
+        var save=Put(f,new ActionButton(),22,382,457,48,"Сохранить");save.ForeColor=Ink;save.BackColor=Accent;
         save.Click+=(_,_)=>{
             var values=numbers.Select(n=>(int)n.Value).ToArray();
             if(values[0]==0||!values.SequenceEqual(values.Distinct().Order())){MessageBox.Show("Укажите возрастающие пороги больше нуля.");return;}

@@ -10,8 +10,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>0.4.1</Version>
+    <ApplicationIcon>TarkovPlus.ico</ApplicationIcon><Version>0.5.0</Version>
   </PropertyGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" /><Using Include="System.Windows.Forms" /><Using Include="System.Drawing" /><Compile Remove="Tests/**" /></ItemGroup>
 <ItemGroup><EmbeddedResource Include="Goals.json" LogicalName="Goals.json"/></ItemGroup>
-<ItemGroup><EmbeddedResource Include="Grid.bin" LogicalName="Grid.bin"/></ItemGroup></Project>
+<ItemGroup><EmbeddedResource Include="Grid.bin" LogicalName="Grid.bin"/></ItemGroup><ItemGroup><PackageReference Include="PhotoSauce.NativeCodecs.Libwebp" Version="1.6.0-preview1"/><EmbeddedResource Include="ThirdParty.txt" LogicalName="ThirdParty.txt"/></ItemGroup></Project>

@@ -111,7 +111,7 @@ partial class Dashboard{
         using var f=Dialog("Уточните предмет",615,445);
         var text=Put(f,new TextBox{PlaceholderText="Поиск по всему каталогу"},20,18,572,32);
         var list=Put(f,new ListBox{HorizontalScrollbar=true,IntegralHeight=false},20,64,572,297);
-        var ok=Put(f,new Button(),20,379,572,44,"Подтвердить");ok.BackColor=Accent;ok.ForeColor=Ink;
+        var ok=Put(f,new ActionButton(),20,379,572,44,"Подтвердить");ok.BackColor=Accent;ok.ForeColor=Ink;
         void Populate(){
             list.Items.Clear();
             list.Items.AddRange(text.Text==""?suggestions:data.Search(text.Text).ToArray());
@@ -129,9 +129,10 @@ partial class Dashboard{
         NumericUpDown Spinner(int x,int n)=>Put(f,new NumericUpDown{Minimum=1,Maximum=50,Value=Math.Clamp(n,1,50)},x,17,60,32);
         var nx=Spinner(225,cols);var ny=Spinner(305,rows);
         Put(f,new Label(),289,11,16,38,"×");
-        var redo=Put(f,new Button(),380,12,175,38,"Пересчитать");
-        var add=Put(f,new Button(),570,12,125,38,"+ Предмет");
-        var total=Put(f,new Label(),702,9,242,42);total.ForeColor=Mint;total.TextAlign=ContentAlignment.MiddleRight;
+        var redo=Put(f,new ActionButton(),380,12,175,38,"Пересчитать");
+        redo.BackColor=Accent;redo.ForeColor=Ink;
+        var add=Put(f,new ActionButton(),570,12,125,38,"+ Предмет");
+        var total=Put(f,new Label(),702,9,242,42);total.Font=new Font("Segoe UI Semibold",12);total.ForeColor=Mint;total.TextAlign=ContentAlignment.MiddleRight;
         var preview=Put(f,new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,Image=shot},18,66,535,242);
         var note=Put(f,new Label(),575,68,362,157,"Совместите линии с ячейками. При необходимости исправьте размер сетки и пересчитайте.\n\nПроверьте стаки и похожие иконки. В сумму входят только отмеченные строки по лучшей цене после комиссии.");
         note.ForeColor=Muted;
@@ -144,7 +145,7 @@ partial class Dashboard{
                 var p=(Pick)row.Tag!;
                 var amount=p.Candidates[0].Profit(p.Qty,prefs.Discount);
                 row.Cells[0].Value=Title(p.Candidates[0]);row.Cells[2].Value=p.Qty;row.Cells[3].Value=Item.Money(amount);
-                row.Cells[5].Value=p.Confident?"✓ Да":"+ Включить";row.DefaultCellStyle.ForeColor=p.Confident?White:Accent;
+                row.Cells[5].Style.ForeColor=p.Confident?Mint:Accent;row.Cells[5].Value=p.Confident?"✓ Да":"+ Включить";row.DefaultCellStyle.ForeColor=p.Confident?White:Accent;
                 if(p.Confident)sum+=amount;else pending++;
             }
             total.Text="Итого   "+Item.Money(sum);
