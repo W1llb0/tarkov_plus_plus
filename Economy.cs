@@ -50,7 +50,7 @@ partial record Item{
     public string Sale(int q,int discount){
         long net=Net(q,discount),trader=(long)Best*q;
         var flea=Flea>0?$"Барахолка   {Money((long)Flea*q)}  −  {Money(Fee(q,discount))} ≈ {Money(net)}":$"Барахолка   {Market}";
-        return flea+"\n"+(Best>0?$"{Trader}   {Money(trader)}":"Торговцы   —")+
+        return (q>1?$"За 1 шт.   {Money(Flea>0?Flea:Best)}  × {q}\n":"")+flea+"\n"+(Best>0?$"{Trader}   {Money(trader)}":"Торговцы   —")+
             (Math.Max(net,trader)>0?"    ·    Выгоднее "+(net>trader?"барахолка":Trader):"");
     }
     public string Extra(Catalog catalog,Guide guide){
@@ -59,6 +59,7 @@ partial record Item{
         if(guide.Doors.TryGetValue(Id,out var door))details.Add(door.Trim(' ','/'));
         if(Pack>0&&catalog.ById.TryGetValue(PackId,out var ammo)){
             details.Add($"{Pack} шт. · {ammo.Ru}\n{ammo.Info}");
+            if(ammo.Best>0)details.Add($"Россыпью · {ammo.Trader}   {Money((long)ammo.Best*Pack)}");
             if(ammo.Flea>0)details.Add($"Россыпью до комиссии ≈ {Money((long)ammo.Flea*Pack)}");
         }
         return string.Join("\n",details);

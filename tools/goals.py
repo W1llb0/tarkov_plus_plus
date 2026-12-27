@@ -35,6 +35,12 @@ for m in ['regular','pve','pvp-season']:
         for lock in a['locks']:
             if lock['key']:doors[lock['key']].add((loc.get(a['name']) or a['normalizedName'])+(' (питание)' if lock.get('needsPower') else ''))
     info={i:', '.join(sorted(doors[i]))+('  /  '+', '.join(dict.fromkeys(keys[i])) if keys[i] else '') for i in set(doors)|set(keys)}
+    grouped={}
+    for g in goals:
+        key=(g['Code'].split(':')[0],g['Target'],tuple(sorted(g['Ids'])),g['Fir'])
+        if key in grouped:grouped[key]['Count']+=g['Count']
+        else:grouped[key]=g
+    goals=list(grouped.values())
     output[m]=dict(Goals=goals,Doors=info)
     print(m,len(goals),len(set(g['Code'] for g in goals)),len(info))
 json.dump(output,open('Goals.json','w'),ensure_ascii=False,separators=(',',':'))

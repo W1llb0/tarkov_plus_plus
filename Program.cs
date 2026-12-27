@@ -97,7 +97,8 @@ partial class Dashboard:Form {
         Add(new Button(),429,158,138,38,"Запасы  +",10,true,Field).Click+=(_,_)=>{
             if(catalog==null)return;using var f=Tracker();f.ShowDialog(this);};
         Add(new Button(),575,158,146,38,"Цвета и комиссия",10,true,Field).Click+=(_,_)=>Configure();
-        Add(new Button(),729,158,187,38,"Скан   Ctrl+Shift+F7",10,true,Field).Click+=async (_,_)=>await Inventory();
+        var scanButton=Add(new Button(),729,158,187,38,"Скан   Ctrl+Shift+F7",10,true,Field);
+        scanButton.Click+=async (_,_)=>await Inventory();
         Add(new Label(),50,218,58,43,"Поиск",10,true,Field,Muted);
         Add(query,112,228,236,26,"",11,false,Field);query.BorderStyle=BorderStyle.None;
         query.PlaceholderText="Предмет или модель";query.AccessibleName="Поиск по названию";
@@ -126,7 +127,7 @@ partial class Dashboard:Form {
             var area=Screen.FromControl(this).WorkingArea;
             if(Height>area.Height||Width>area.Width){Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));Location=area.Location;}
             if(!Environment.GetCommandLineArgs().Contains("--ui-test"))_=UpdateApp(true);
-            if(binding!=(Keys.Control|Keys.Shift|Keys.F7))RegisterHotKey(Handle,2,0x4006,(uint)Keys.F7);
+            if(binding==(Keys.Control|Keys.Shift|Keys.F7)||!RegisterHotKey(Handle,2,0x4006,(uint)Keys.F7))scanButton.Text="Сканировать мышью";
             results.ItemHeight=LogicalToDeviceUnits(50);Setup();await LoadMode();refresh.Start();
             if(Environment.GetCommandLineArgs().Contains("--ui-test")){
                 if(catalog==null){File.WriteAllText("ui-failure.txt",state.Text);Environment.Exit(2);}
@@ -157,12 +158,15 @@ partial class Dashboard:Form {
                     using var review=Review(input,catalog,new Vision(catalog,source),new byte[315,315],[]);
                     review.Show();Snap(review,"scan");review.Close();
                 }
-                var cartridge=catalog.Items.First(i=>i.Info.StartsWith("Урон")&&i.Flea>0);
+                var cartridge=catalog.Items.First(i=>i.Info.StartsWith("Урон")&&i.Best>0);
                 popup.Present(new Point(120,100),cartridge.Ru,Card(cartridge,20,0,catalog),Accent);
                 Snap(popup,"ammo");popup.Hide();
                 var door=catalog.Items.First(i=>i.Info.StartsWith("Ресурс")&&Book.Doors.ContainsKey(i.Id));
                 popup.Present(new Point(120,100),door.Ru,Card(door,null,0,catalog),Accent);
                 Snap(popup,"key");popup.Hide();
+                var pack=catalog.Items.First(i=>i.Pack>0);
+                popup.Present(new Point(120,100),pack.Ru,Card(pack,null,0,catalog),Accent);
+                Snap(popup,"box");popup.Hide();
                 query.Text="M4A1";
                 var options=catalog.Alternatives("M4A1")!;
                 popup.Present(new Point(120,100),"PvP    /    3 совп.    ·    до комиссии",options.VariantText(true),Accent,true);
@@ -339,7 +343,7 @@ partial class Dashboard:Form {
         int q=quantity??1;
         return string.Join("\n",new[]{
             $"{Mode}{(penalty>=10?"   ≈":"")}   ·   {Price(Slot(i))} / слот   ·   "+(quantity.HasValue?$"≈ {q} шт.":i.Stack>1?"цена за 1 шт.":"1 шт."),
-            i.Sale(q,prefs.Discount),prefs.Needs(i,Book),i.Extra(data,Book),Stamp(i)
+            i.Sale(q,prefs.Discount),i.Extra(data,Book),prefs.Needs(i,Book),Stamp(i)
         }.Where(x=>x!=""));
     }
     async Task Check(){

@@ -76,6 +76,8 @@ partial class Catalog(Item[] rows)
                 string P(string field)=>prop.TryGetProperty(field,out var x)?x.ToString():"—";
                 if(type.GetString()=="ItemPropertiesAmmo")
                     info=$"Урон {P("damage")}  × {P("projectileCount")}    ·    Пробитие {P("penetrationPower")}    ·    По броне {P("armorDamage")}%\nСкорость {P("initialSpeed")} м/с    ·    Отдача {P("recoilModifier")}    ·    Точность {P("accuracyModifier")}";
+                if(type.GetString()=="ItemPropertiesAmmo"&&prop.TryGetProperty("penetrationPower",out var pen)&&pen.TryGetDouble(out var power))
+                    info+="\nОриентир по классу брони: "+(power<10?"ниже 1":$"до {Math.Min(6,(int)(power/10))} (оценка)");
                 if(type.GetString()=="ItemPropertiesKey"||v.GetProperty("types").EnumerateArray().Any(t=>t.GetString()=="keys")){
                     var desc=r.GetValueOrDefault(v.GetProperty("description").GetString()!)??"";
                     info="Ресурс ключа: "+(P("uses") is "0" or ""?"—":P("uses"))+"   ·   "+desc;
