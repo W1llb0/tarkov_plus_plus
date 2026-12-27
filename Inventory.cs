@@ -1,0 +1,166 @@
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
+using Windows.Globalization;
+
+partial class Dashboard{
+    bool inventoryOpen;
+    static Bitmap? SelectArea(){
+        var bounds=Screen.FromPoint(Cursor.Position).Bounds;
+        using var screen=new Bitmap(bounds.Width,bounds.Height);
+        using(var g=Graphics.FromImage(screen))g.CopyFromScreen(bounds.Location,Point.Empty,bounds.Size);
+        using var picker=new Form{StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,Bounds=bounds,
+            TopMost=true,Cursor=Cursors.Cross,BackgroundImage=screen,BackgroundImageLayout=ImageLayout.None,KeyPreview=true};
+        Point? start=null;
+        Rectangle area=default;
+        picker.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)picker.DialogResult=DialogResult.Cancel;};
+        picker.MouseDown+=(_,e)=>{if(e.Button==MouseButtons.Left)start=e.Location;else picker.DialogResult=DialogResult.Cancel;};
+        picker.MouseMove+=(_,e)=>{
+            if(start is not Point p)return;
+            area=Rectangle.Intersect(picker.ClientRectangle,Rectangle.FromLTRB(Math.Min(p.X,e.X),Math.Min(p.Y,e.Y),Math.Max(p.X,e.X),Math.Max(p.Y,e.Y)));
+            picker.Invalidate();
+        };
+        picker.Paint+=(_,e)=>{
+            using var shade=new SolidBrush(Color.FromArgb(110,0,0,0));
+            using var border=new Pen(Accent,2);
+            var g=e.Graphics;g.ExcludeClip(area);g.FillRectangle(shade,picker.ClientRectangle);g.ResetClip();
+            if(area.Width>0)g.DrawRectangle(border,area);
+            TextRenderer.DrawText(g,"  Выделите одну прямоугольную сетку по границам ячеек   ·   Esc — отменить  ",SystemFonts.MessageBoxFont,new Point(20,16),Ink,Accent);
+        };
+        picker.MouseUp+=(_,_)=>picker.DialogResult=area.Width>=32&&area.Height>=32?DialogResult.OK:DialogResult.Cancel;
+        return picker.ShowDialog()==DialogResult.OK?screen.Clone(area,PixelFormat.Format32bppArgb):null;
+    }
+    static async Task<(byte[,] Gray,Reading[] Words)> Measure(Bitmap shot,string language){
+        int w=shot.Width,h=shot.Height;
+        var bits=shot.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+        byte[] raw=new byte[bits.Stride*h];
+        try{Marshal.Copy(bits.Scan0,raw,0,raw.Length);}finally{shot.UnlockBits(bits);}
+        var gray=new byte[h,w];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int p=(y*w+x)*4;
+            gray[y,x]=(byte)((raw[p]*29+raw[p+1]*150+raw[p+2]*77+128)>>8);
+        }
+        try{
+            var engine=OcrEngine.TryCreateFromLanguage(new Language(language));
+            if(engine!=null&&Math.Max(w,h)<=OcrEngine.MaxImageDimension){
+                using var image=SoftwareBitmap.CreateCopyFromBuffer(raw.AsBuffer(),BitmapPixelFormat.Bgra8,w,h,BitmapAlphaMode.Ignore);
+                var all=(await engine.RecognizeAsync(image)).Lines.SelectMany(l=>l.Words)
+                    .Select(t=>new Reading(t.Text,t.BoundingRect.X+t.BoundingRect.Width/2,t.BoundingRect.Y+t.BoundingRect.Height/2)).ToArray();
+                return(gray,all);
+            }
+        }catch(COMException){}
+        return(gray,[]);
+    }
+    async Task Inventory(){
+        if(inventoryOpen||catalog==null||scanning)return;
+        inventoryOpen=true;
+        var prior=WindowState;
+        try{
+            popup.Hide();WindowState=FormWindowState.Minimized;await Task.Delay(350);
+            using var shot=SelectArea();
+            if(shot==null)return;
+            WindowState=FormWindowState.Normal;Activate();
+            var data=catalog;
+            if(data==null)return;
+            using var stream=typeof(Vision).Assembly.GetManifestResourceStream("Grid.bin")!;
+            var vision=new Vision(data,stream);
+            var (gray,words)=await Measure(shot,Language);
+            using var f=Review(shot,data,vision,gray,words);
+            f.ShowDialog(this);
+        }catch(Exception e){MessageBox.Show("Сканирование не завершено. "+e.Message);}
+        finally{inventoryOpen=false;WindowState=prior;}
+    }
+    Item? Choose(Catalog data,Item[] suggestions){
+        using var f=Dialog("Уточните предмет",615,445);
+        var text=Put(f,new TextBox{PlaceholderText="Поиск по всему каталогу"},20,18,572,32);
+        var list=Put(f,new ListBox{HorizontalScrollbar=true,IntegralHeight=false},20,64,572,297);
+        var ok=Put(f,new Button(),20,379,572,44,"Подтвердить");ok.BackColor=Accent;ok.ForeColor=Ink;
+        void Populate(){
+            list.Items.Clear();
+            list.Items.AddRange(text.Text==""?suggestions:data.Search(text.Text).ToArray());
+            if(list.Items.Count>0)list.SelectedIndex=0;
+        }
+        Populate();text.TextChanged+=(_,_)=>Populate();
+        ok.Click+=(_,_)=>{if(list.SelectedItem!=null)f.DialogResult=DialogResult.OK;};
+        list.DoubleClick+=(_,_)=>ok.PerformClick();f.AcceptButton=ok;
+        return f.ShowDialog()==DialogResult.OK?list.SelectedItem as Item:null;
+    }
+    Form Review(Bitmap shot,Catalog data,Vision vision,byte[,] gray,Reading[] words){
+        var f=Dialog("Инвентарь • "+Mode,960,700);
+        var (cols,rows)=Vision.Estimate(gray);
+        Put(f,new Label(),18,10,200,40,"Сетка   •   столбцы × ряды");
+        NumericUpDown Spinner(int x,int n)=>Put(f,new NumericUpDown{Minimum=1,Maximum=50,Value=Math.Clamp(n,1,50)},x,17,60,32);
+        var nx=Spinner(225,cols);var ny=Spinner(305,rows);
+        Put(f,new Label(),289,11,16,38,"×");
+        var redo=Put(f,new Button(),380,12,175,38,"Пересчитать");
+        var add=Put(f,new Button(),570,12,125,38,"+ Предмет");
+        var total=Put(f,new Label(),702,9,242,42);total.ForeColor=Mint;total.TextAlign=ContentAlignment.MiddleRight;
+        var preview=Put(f,new PictureBox{SizeMode=PictureBoxSizeMode.Zoom,Image=shot},18,66,535,242);
+        var note=Put(f,new Label(),575,68,362,157,"Совместите линии с ячейками. При необходимости исправьте размер сетки и пересчитайте.\n\nПроверьте стаки и похожие иконки. В сумму входят только отмеченные строки по лучшей цене после комиссии.");
+        note.ForeColor=Muted;
+        var status=Put(f,new Label(),575,229,363,76);status.ForeColor=Accent;
+        var grid=Table(f,320,360,("Предмет",280),("Ячейка",87),("Шт.",68),("Сумма",128),("Выбор",104),("Готово",100));
+        grid.Columns[2].ReadOnly=false;grid.Columns[5].HeaderText="В итоге";
+        void Calc(){
+            long sum=0;int pending=0;
+            foreach(DataGridViewRow row in grid.Rows){
+                var p=(Pick)row.Tag!;
+                var amount=p.Candidates[0].Profit(p.Qty,prefs.Discount);
+                row.Cells[0].Value=Title(p.Candidates[0]);row.Cells[2].Value=p.Qty;row.Cells[3].Value=Item.Money(amount);
+                row.Cells[5].Value=p.Confident?"✓ Да":"+ Включить";row.DefaultCellStyle.ForeColor=p.Confident?White:Accent;
+                if(p.Confident)sum+=amount;else pending++;
+            }
+            total.Text="Итого   "+Item.Money(sum);
+            status.Text=$"Найдено: {grid.RowCount}    ·    На проверку: {pending}\nНе найдено на экране? Добавьте вручную.";
+            preview.Invalidate();
+        }
+        void Append(Pick p){
+            var row=grid.Rows[grid.Rows.Add("",p.X<0?"Вручную":$"{p.X+1} × {p.Y+1}",p.Qty,"","Изменить","")];row.Tag=p;
+        }
+        preview.Paint+=(_,e)=>{
+            float scale=Math.Min(preview.Width/(float)shot.Width,preview.Height/(float)shot.Height);
+            float w=scale*shot.Width,h=scale*shot.Height,x=(preview.Width-w)/2,y=(preview.Height-h)/2;
+            using var pen=new Pen(Color.FromArgb(145,255,255,255));
+            for(int j=0;j<=cols;j++)e.Graphics.DrawLine(pen,x+w*j/cols,y,x+w*j/cols,y+h);
+            for(int j=0;j<=rows;j++)e.Graphics.DrawLine(pen,x,y+h*j/rows,x+w,y+h*j/rows);
+            if(grid.CurrentRow?.Tag is Pick p&&p.X>=0){
+                using var focus=new Pen(Accent,3);
+                e.Graphics.DrawRectangle(focus,x+w*p.X/cols,y+h*p.Y/rows,w*p.W/cols,h*p.H/rows);
+            }
+        };
+        grid.SelectionChanged+=(_,_)=>preview.Invalidate();
+        grid.CellContentClick+=(_,e)=>{
+            if(e.RowIndex<0)return;
+            var row=grid.Rows[e.RowIndex];var p=(Pick)row.Tag!;
+            if(e.ColumnIndex==5)row.Tag=p with{Confident=!p.Confident};
+            if(e.ColumnIndex==4&&Choose(data,p.Candidates) is Item item)
+                row.Tag=p with{Candidates=[item],Qty=Math.Clamp(p.Qty,1,Math.Max(1,item.Stack)),Confident=true};
+            Calc();
+        };
+        grid.CellEndEdit+=(_,e)=>{
+            var row=grid.Rows[e.RowIndex];var p=(Pick)row.Tag!;
+            if(int.TryParse(row.Cells[2].Value?.ToString(),out var n)&&n>0)row.Tag=p with{Qty=Math.Min(1000000,n),Confident=true};
+            Calc();
+        };
+        add.Click+=(_,_)=>{if(Choose(data,[]) is Item i){Append(new Pick(-1,-1,1,1,[i],1,true,1));Calc();}};
+        async Task Run(){
+            if(!redo.Enabled)return;
+            int c=(int)nx.Value,r=(int)ny.Value;
+            if(shot.Width/c<23||shot.Height/r<23||c*r>600){status.Text="Проверьте размер сетки. Максимум 600 ячеек.";return;}
+            if(grid.RowCount>0&&MessageBox.Show(f,"Заменить текущие результаты и ручные правки?","Сканирование",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            cols=c;rows=r;grid.Rows.Clear();status.Text="Сравнение с каталогом…";preview.Invalidate();
+            redo.Enabled=add.Enabled=nx.Enabled=ny.Enabled=false;
+            try{
+                var picks=await Task.Run(()=>vision.Match(gray,cols,rows,words));
+                if(f.IsDisposed)return;
+                foreach(var pick in picks)Append(pick);
+                Calc();
+            }catch(Exception ex){if(!f.IsDisposed)status.Text=ex.Message;}
+            finally{if(!f.IsDisposed)redo.Enabled=add.Enabled=nx.Enabled=ny.Enabled=true;}
+        }
+        redo.Click+=async (_,_)=>await Run();f.Shown+=async (_,_)=>await Run();
+        return f;
+    }
+}

@@ -21,7 +21,7 @@ jobs:
               Start-Sleep -Seconds 2
               $p.Refresh()
               if ($p.HasExited) { throw "Early exit $($p.ExitCode)" }
-              if ($p.MainWindowTitle -like 'Tarkov++*' -and $p.Responding -and (Test-Path "$env:LOCALAPPDATA\TarkovPlus\regular.v2.json") -and (Test-Path "weapon.png")) {
+              if ($p.MainWindowTitle -like 'Tarkov++*' -and $p.Responding -and (Test-Path "$env:LOCALAPPDATA\TarkovPlus\regular.v4.json") -and (Test-Path "weapon.png")) {
                 Write-Host "Window responsive and PvP cache created"
                 return
               }

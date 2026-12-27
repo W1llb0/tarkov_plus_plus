@@ -1,12 +1,12 @@
 using System.Net;
 using System.Text.Json;
 
-record Item(string Ru, string En, string[] Aliases, int Slots, int Flea, bool Banned,
+partial record Item(string Ru, string En, string[] Aliases, int Slots, int Flea, bool Banned,
             DateTimeOffset? Updated, string Trader, int Best, string Offers,bool Gun=false)
 {
     public int Slot => Math.Max(Flea, Best) / Slots;
     public string Market => Banned ? "Запрещено" : Flea > 0 ? Money(Flea) : "Нет цены";
-    public static string Money(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(',', ' ') + " ₽";
+    public static string Money(long n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(',', ' ') + " ₽";
     public override string ToString() => Ru;
 }
 
@@ -19,6 +19,7 @@ partial class Catalog(Item[] rows)
         ["5935c25fb3acc3127c3d8cd9"]="Миротворец",["5a7c2eca46aef81a7ca2145d"]="Механик",
         ["5ac3b934156ae10c4430e83c"]="Барахольщик",["5c0647fdd443bc2504c2d371"]="Егерь",
         ["6617beeaa9cfa777ca915b7c"]="Реф"};
+    public readonly Dictionary<string,Item> ById=rows.ToDictionary(i=>i.Id);
     public readonly Item[] Items = rows;
     public static string Key(string s) => new string(s.ToLowerInvariant().Replace('ё','е').Where(char.IsLetterOrDigit).ToArray());
     readonly Dictionary<string,Item?> exact = rows.SelectMany(i=>new[]{i.Ru,i.En}.Select(n=>(Key(n),i)))
@@ -37,6 +38,9 @@ partial class Catalog(Item[] rows)
         }
         var r=Lang(ru); var e=Lang(en);
         var list=new List<Item>();
+        var flea=doc.RootElement.GetProperty("data").GetProperty("fleaMarket");
+        var sell=flea.GetProperty("sellOfferFeeRate").GetDouble();
+        var buy=flea.GetProperty("sellRequirementFeeRate").GetDouble();
         foreach(var entry in doc.RootElement.GetProperty("data").GetProperty("items").EnumerateObject()){
             var v=entry.Value;
             if(!v.TryGetProperty("name",out var n)||!v.TryGetProperty("shortName",out var sn))continue;
@@ -65,10 +69,28 @@ partial class Catalog(Item[] rows)
                 .Where(o=>o.Rub>0).OrderByDescending(o=>o.Rub).ToArray();
             bool banned=v.GetProperty("types").EnumerateArray().Any(t=>t.GetString()=="noFlea");
             var best=offers.FirstOrDefault();
+            var prop=v.GetProperty("properties");
+            string info="",packId="";
+            int pack=0;
+            if(prop.ValueKind==JsonValueKind.Object&&prop.TryGetProperty("propertiesType",out var type)){
+                string P(string field)=>prop.TryGetProperty(field,out var x)?x.ToString():"—";
+                if(type.GetString()=="ItemPropertiesAmmo")
+                    info=$"Урон {P("damage")}  × {P("projectileCount")}    ·    Пробитие {P("penetrationPower")}    ·    По броне {P("armorDamage")}%\nСкорость {P("initialSpeed")} м/с    ·    Отдача {P("recoilModifier")}    ·    Точность {P("accuracyModifier")}";
+                if(type.GetString()=="ItemPropertiesKey"||v.GetProperty("types").EnumerateArray().Any(t=>t.GetString()=="keys")){
+                    var desc=r.GetValueOrDefault(v.GetProperty("description").GetString()!)??"";
+                    info="Ресурс ключа: "+(P("uses") is "0" or ""?"—":P("uses"))+"   ·   "+desc;
+                }
+            }
+            if(v.GetProperty("types").EnumerateArray().Any(t=>t.GetString()=="ammoBox")&&v.GetProperty("containsItems").GetArrayLength()>0){
+                var content=v.GetProperty("containsItems")[0];packId=content.GetProperty("item").GetString()!;pack=content.GetProperty("count").GetInt32();
+            }
             list.Add(new(a,b,aliases,Math.Max(1,v.GetProperty("width").GetInt32()*v.GetProperty("height").GetInt32()),
                 banned?0:v.GetProperty("lastLowPrice").Deserialize<int?>()??0,banned,
                 v.GetProperty("updated").Deserialize<DateTimeOffset?>(),best.Who??"Торговцы",best.Rub,
-                string.Join("   ·   ",offers.Select(o=>o.Who+" "+(o.Currency=="RUB"?Item.Money(o.Rub):o.Native+" "+o.Currency))),gun));
+                string.Join("   ·   ",offers.Select(o=>o.Who+" "+(o.Currency=="RUB"?Item.Money(o.Rub):o.Native+" "+o.Currency))),gun){
+                Id=entry.Name,Width=v.GetProperty("width").GetInt32(),Height=v.GetProperty("height").GetInt32(),
+                Stack=v.TryGetProperty("stackMaxSize",out var stack)?stack.Deserialize<int?>()??1:1,Base=v.GetProperty("basePrice").Deserialize<int?>()??0,
+                SellRate=sell,BuyRate=buy,Info=info,PackId=packId,Pack=pack});
         }
         if(list.Count<100)throw new InvalidDataException("Каталог неполный");
         return list.ToArray();

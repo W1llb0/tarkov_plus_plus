@@ -8,6 +8,17 @@ foreach(var mode in Catalog.Modes){
     byte[] Read(string suffix)=>File.ReadAllBytes(Path.Combine(args[0],"tpp-"+mode+"_items"+suffix));
     var rows=Catalog.Parse(Read(""),Read("_ru"),Read("_en"));
     var c=new Catalog(JsonSerializer.Deserialize<Item[]>(JsonSerializer.SerializeToUtf8Bytes(rows))!);
+    if(mode=="regular"&&args.Length>1)VisionTests.Run(c,args[1]);
+    var guide=Guide.All[mode];var prefs=new Preferences();
+    var g=guide.Goals.First(x=>x.Kind=="Каппа");
+    var target=c.ById[g.Ids[0]];
+    if(!prefs.Needs(target,guide).Contains("Каппа"))throw new Exception("goal");
+    prefs.Set(g,g.Count);
+    if(prefs.Needs(target,guide).Contains("Каппа"))throw new Exception("done");
+    var ammo=c.Items.First(i=>i.Pack>0);
+    if(!ammo.Extra(c,guide).Contains("Урон")||!c.Items.Any(i=>i.Info.Contains("Ресурс ключа")&&guide.Doors.ContainsKey(i.Id)))throw new Exception("ammo/key");
+    var fixture=target with {Base=1000,Flea=1000,SellRate=.05,BuyRate=.05};
+    if(fixture.Net(10,0)!=9000||fixture.Net(10,30)!=9300)throw new Exception("fee");
     var gpu=c.Identify("Graphics card")??throw new Exception("GPU missing");
     Console.WriteLine($"{mode} {rows.Length} {gpu.Ru} {gpu.Market} {gpu.Offers}");
     if(c.Identify("ВИДЕОКАРТА")!=gpu||gpu.Slots!=2||gpu.Best<=0||!c.Search("GPU").Contains(gpu)||

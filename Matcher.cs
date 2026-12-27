@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-record MatchResult(Item Item, int Penalty,Item[]? Variants=null){
+record MatchResult(Item Item, int Penalty,Item[]? Variants=null,int? Quantity=null){
     public const int Limit=3;
     public string VariantText(bool ru){
         var rows=Variants!;

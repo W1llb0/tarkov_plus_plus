@@ -44,7 +44,14 @@ static class Scan
                 }
             }
             var found=Fragment.Resolve(lines,catalog,out var uncertain);
-            if(found!=null)return found;
+            if(found!=null){
+                if(found.Item.Stack>1){
+                    var values=lines.Where(l=>l.Right is >-5 and <85 && l.Y is >-8 and <75 && l.X> -60)
+                        .Select(l=>int.TryParse(l.Text.Trim(),out int n)?n:0).Where(n=>n>1&&n<=found.Item.Stack).Distinct().ToArray();
+                    if(values.Length==1)found=found with{Quantity=values[0]};
+                }
+                return found;
+            }
             ambiguous??=uncertain;
         }
         return ambiguous;

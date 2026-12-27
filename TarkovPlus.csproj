@@ -10,7 +10,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
   </PropertyGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" /><Using Include="System.Windows.Forms" /><Using Include="System.Drawing" /><Compile Remove="Tests/**" /></ItemGroup>
-</Project>
+<ItemGroup><EmbeddedResource Include="Goals.json" LogicalName="Goals.json"/></ItemGroup>
+<ItemGroup><EmbeddedResource Include="Grid.bin" LogicalName="Grid.bin"/></ItemGroup></Project>
