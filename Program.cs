@@ -10,6 +10,9 @@ static class Program {
         if(!first){MessageBox.Show("Tarkov++ уже запущен. Проверьте панель задач.");return;}
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if(Environment.GetCommandLineArgs().Contains("--ui-test")){
+            Application.ThreadException+=(_,e)=>{File.WriteAllText("ui-failure.txt",e.Exception.ToString());Environment.Exit(5);};
+        }
         try{Application.Run(new Dashboard());}finally{mutex.ReleaseMutex();}
     }
 }
@@ -126,7 +129,7 @@ partial class Dashboard:Form {
             if(binding!=(Keys.Control|Keys.Shift|Keys.F7))RegisterHotKey(Handle,2,0x4006,(uint)Keys.F7);
             results.ItemHeight=LogicalToDeviceUnits(50);Setup();await LoadMode();refresh.Start();
             if(Environment.GetCommandLineArgs().Contains("--ui-test")){
-                if(catalog==null)Environment.Exit(2);
+                if(catalog==null){File.WriteAllText("ui-failure.txt",state.Text);Environment.Exit(2);}
                 var oldBinding=binding;
                 Message message=Message.Create(Handle,0x100,0,0);
                 key.PerformClick();
@@ -144,7 +147,10 @@ partial class Dashboard:Form {
                     buffer.Save(file+".png",System.Drawing.Imaging.ImageFormat.Png);
                 }
                 using(var tracker=Tracker()){
-                    tracker.Show();Snap(tracker,"goals");tracker.Close();
+                    tracker.Show();
+                    var table=tracker.Controls.OfType<DataGridView>().Single();
+                    if(table.RowCount<400)throw new Exception("Tracker empty");
+                    Snap(tracker,"goals");tracker.Close();
                 }
                 using(var input=new Bitmap(315,315)){
                     using var source=typeof(Vision).Assembly.GetManifestResourceStream("Grid.bin")!;

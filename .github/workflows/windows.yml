@@ -28,11 +28,13 @@ jobs:
             }
             throw "Window or cache missing"
           } finally {
+            if (Test-Path "ui-failure.txt") { Get-Content ui-failure.txt }
             if (!$p.HasExited) { $p.Kill() }
           }
       - name: Test verified replacement and restart on Windows
         run: dotnet run --project Tests -- --windows-update
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: preview
           path: "*.png"
