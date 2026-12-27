@@ -15,78 +15,183 @@ class Dashboard:Form {
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
     static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TarkovPlus");
-    static readonly Color Ink=Color.FromArgb(19,23,26), PanelColor=Color.FromArgb(32,38,42), Accent=Color.FromArgb(240,197,124);
-    readonly ComboBox mode=new(),lang=new(),key=new();
+    static readonly Color Ink=Color.FromArgb(15,18,21),Surface=Color.FromArgb(26,31,36),Field=Color.FromArgb(38,45,51),
+        Accent=Color.FromArgb(247,195,103),Muted=Color.FromArgb(173,185,193),White=Color.FromArgb(242,245,245),Mint=Color.FromArgb(113,225,182);
     readonly TextBox query=new();
     readonly ListBox results=new();
-    readonly Label state=new(),ocr=new(),sample=new(),details=new(),offers=new(),value=new();
-    readonly Button sync=new();
-    readonly System.Windows.Forms.Timer refresh=new(){Interval=900000}, hide=new(){Interval=4000};
+    readonly Label state=new(),ocr=new(),sample=new(),details=new(),value=new(),market=new(),best=new(),seller=new(),count=new(),hint=new();
+    readonly Label[] offers=Enumerable.Range(0,8).Select(_=>new Label()).ToArray();
+    readonly Button sync=new(),key=new();
+    readonly Button[] modes=[new(),new(),new()],langs=[new(),new()];
+    readonly System.Windows.Forms.Timer refresh=new(){Interval=900000}, hide=new(){Interval=4500};
     readonly Popup popup=new();
-    bool scanning,registered;
+    bool scanning,registered,recording;
+    int mode,lang;
+    Keys binding;
     Catalog? catalog;
-    string Language=>lang.SelectedIndex==0?"ru-RU":"en-US";
-    string Mode=>mode.Text;
+    string Language=>lang==0?"ru-RU":"en-US";
+    string Mode=>modes[mode].Text;
     string Config=>Path.Combine(Folder,"settings.txt");
-    T Add<T>(T c,int x,int y,int w,int h,string text="",float size=10,bool bold=false) where T:Control {
-        c.SetBounds(x,y,w,h);c.Text=text;c.BackColor=Ink;c.ForeColor=Color.WhiteSmoke;
+    T Add<T>(T c,int x,int y,int w,int h,string text="",float size=10,bool bold=false,Color? bg=null,Color? fg=null) where T:Control {
+        c.SetBounds(x,y,w,h);c.Text=text;c.BackColor=bg??Ink;c.ForeColor=fg??White;
         c.Font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular);
-        Controls.Add(c);return c;
+        if(c is Label label){label.TextAlign=ContentAlignment.MiddleLeft;label.UseMnemonic=false;}
+        if(c is Button b){b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.Cursor=Cursors.Hand;b.UseMnemonic=false;}
+        Controls.Add(c);c.BringToFront();return c;
     }
-    void Caption(int x,int y,string text)=>Add(new Label(),x,y,y==78?145:364,22,text,9,true).ForeColor=Accent;
-    void Choice(ComboBox c,int x,int width,string[] choices,int index){
-        Add(c,x,103,width,32);c.DropDownStyle=ComboBoxStyle.DropDownList;c.FlatStyle=FlatStyle.Flat;
-        c.Items.AddRange(choices);c.SelectedIndex=Math.Clamp(index,0,choices.Length-1);
-    }
+    void Caption(int x,int y,int w,string s,Color? bg=null)=>Add(new Label(),x,y,w,22,s,9,true,bg,Muted);
     public Dashboard(){
         Directory.CreateDirectory(Folder);
-        Text="Tarkov++   /   Price Check"; BackColor=Ink;ClientSize=new Size(780,600);
+        Text="Tarkov++   /   Проверка цен";BackColor=Ink;ClientSize=new Size(940,656);
         FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
-        AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
+        AutoScroll=true;DoubleBuffered=true;
         var cfg=File.Exists(Config)?File.ReadAllLines(Config):[];
         int Get(int i)=>int.TryParse(cfg.ElementAtOrDefault(i),out int n)?n:0;
-        Add(new Label(),24,16,360,45,"TARKOV++",22,true).ForeColor=Accent;
-        Add(state,288,29,470,40,"Загрузка…",9).TextAlign=ContentAlignment.TopRight;
-        Caption(24,78,"РЕЖИМ");Caption(206,78,"ЯЗЫК ИГРЫ");Caption(390,78,"КЛАВИША");
-        Choice(mode,24,160,["PvP","PvE","Season"],Get(0));
-        Choice(lang,206,162,["Русский","English"],Get(1));
-        Choice(key,390,144,["F8","F7","F6","F9","F10","F4"],Get(2));
-        Add(sync,556,99,198,34,"Обновить цены",10,true);sync.FlatStyle=FlatStyle.Flat;sync.BackColor=Accent;sync.ForeColor=Ink;
-        Add(ocr,24,149,730,40,"",10);
-        Caption(24,196,"ПОИСК   /   RU + EN");
-        Add(query,24,222,320,31,"",12);query.BackColor=PanelColor;query.PlaceholderText="Название или сокращение";
-        Add(results,24,261,320,282);results.BorderStyle=BorderStyle.None;results.BackColor=PanelColor;
-        results.IntegralHeight=false;results.HorizontalScrollbar=true;
-        Caption(368,196,"ПРОВЕРКА OCR   /   НАВЕДИ КУРСОР");
-        Add(sample,368,222,386,76,"Видеокарта",13,true).TextAlign=ContentAlignment.MiddleCenter;
-        sample.BackColor=Color.FromArgb(8,10,12);
-        Add(value,368,312,388,36,"",15,true);
-        Add(details,368,358,388,100);
-        Add(offers,368,459,388,93,"",9).ForeColor=Color.Silver;
-        Add(new Label(),24,564,740,26,"Tarkov.dev   /   Цены за 1 шт. до комиссии. За слот — лучшая цена продажи. Данные могут запаздывать.",9).ForeColor=Color.Silver;
-        Shown+=async (_,_)=>{Setup();await LoadMode();refresh.Start();};
-        mode.SelectedIndexChanged+=async (_,_)=>{Save();await LoadMode();};
-        key.SelectedIndexChanged+=(_,_)=>Setup();lang.SelectedIndexChanged+=(_,_)=>Setup();
-        query.TextChanged+=(_,_)=>Search();results.SelectedIndexChanged+=(_,_)=>Display();
+        mode=Math.Clamp(Get(0),0,2);lang=Math.Clamp(Get(1),0,1);
+        Keys[] old=[Keys.F8,Keys.F7,Keys.F6,Keys.F9,Keys.F10,Keys.F4];
+        binding=cfg.Length>=4?(Keys)Get(3):old[Math.Clamp(Get(2),0,5)];
+        if((binding&Keys.KeyCode)==Keys.None)binding=Keys.F8;
+        Add(new Label(),24,17,5,32,"",10,false,Accent);
+        Add(new Label(),40,11,220,43,"TARKOV++",20,true,Ink,Accent);
+        Add(state,258,8,498,50,"Загрузка каталога…",10,false,Ink,Muted).TextAlign=ContentAlignment.MiddleRight;
+        Add(sync,774,13,142,40,"Обновить цены",10,true,Field);
+        Add(new Label(),24,66,892,1,"",10,false,Field);
+        Caption(24,81,275,"РЕЖИМ ИГРЫ");Caption(330,81,205,"ЯЗЫК ИГРЫ");Caption(575,81,335,"КЛАВИША ПРОВЕРКИ");
+        for(int i=0;i<3;i++){
+            int index=i;
+            Add(modes[i],24+90*i,108,88,42,new[]{"PvP","PvE","Season"}[i],10,true);
+            modes[i].Click+=async (_,_)=>{if(index==mode||!sync.Enabled)return;mode=index;Setup();await LoadMode();};
+        }
+        for(int i=0;i<2;i++){
+            int index=i;
+            Add(langs[i],330+103*i,108,101,42,index==0?"Русский":"English",10,true);
+            langs[i].Click+=(_,_)=>{lang=index;Setup();Search();};
+        }
+        Add(key,575,108,341,42,"",11,true,Accent,Ink);
+        key.Click+=(_,_)=>Record(!recording);
+        key.LostFocus+=(_,_)=>{if(recording)Record(false);};
+        Deactivate+=(_,_)=>{if(recording)Record(false);};
+        Add(ocr,24,155,892,40,"",10,false,Ink,Mint);
+        Add(new Label(),24,204,348,408,"",10,false,Surface);
+        Add(new Label(),40,218,316,43,"",10,false,Field);
+        Add(query,52,228,292,26,"",11,false,Field);query.BorderStyle=BorderStyle.None;
+        query.PlaceholderText="Найти предмет или модель";query.AccessibleName="Поиск по названию";
+        Add(count,42,267,310,25,"",9,true,Surface,Muted);
+        Add(results,32,297,332,305,"",10,false,Surface);
+        results.DrawMode=DrawMode.OwnerDrawFixed;results.ItemHeight=50;results.DrawItem+=DrawRow;
+        results.IntegralHeight=false;results.BorderStyle=BorderStyle.None;results.AccessibleName="Предметы";
+        Add(new Label(),388,204,528,408,"",10,false,Surface);
+        Add(hint,410,216,484,24,"",9,true,Surface,Accent);
+        Add(sample,410,244,484,75,"",14,true,Surface);
+        sample.AutoEllipsis=true;
+        Add(new Label(),410,328,484,1,"",9,false,Field);
+        Caption(410,340,222,"БАРАХОЛКА",Surface);
+        Add(seller,655,340,239,22,"",9,true,Surface,Muted);
+        Add(market,410,363,240,40,"",17,true,Surface);
+        Add(best,655,363,239,40,"",17,true,Surface);
+        Add(value,410,411,484,43,"",12,true,Field).Padding=new Padding(12,0,0,0);
+        Add(details,410,462,484,25,"",9,false,Surface,Muted);
+        for(int j=0;j<offers.Length;j++)
+            Add(offers[j],410+245*(j/4),489+27*(j%4),239,27,"",10,false,Surface);
+        Add(new Label(),24,619,900,28,"Tarkov.dev     /     Цены за единицу до комиссии     •     За слот учитывается лучшая цена     •     Обновление каждые 15 мин",9,false,Ink,Muted);
+        AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
+        Shown+=async (_,_)=>{
+            var area=Screen.FromControl(this).WorkingArea;
+            if(Height>area.Height||Width>area.Width){Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));Location=area.Location;}
+            results.ItemHeight=LogicalToDeviceUnits(50);Setup();await LoadMode();refresh.Start();
+            if(Environment.GetCommandLineArgs().Contains("--ui-test")){
+                if(catalog==null)Environment.Exit(2);
+                var oldBinding=binding;
+                Message message=Message.Create(Handle,0x100,0,0);
+                key.PerformClick();
+                ProcessCmdKey(ref message,Keys.Control|Keys.Shift|Keys.F8);
+                if(!registered||binding!=(Keys.Control|Keys.Shift|Keys.F8))Environment.Exit(3);
+                key.PerformClick();ProcessCmdKey(ref message,Keys.Escape);
+                if(recording||!registered||binding!=(Keys.Control|Keys.Shift|Keys.F8))Environment.Exit(4);
+                key.PerformClick();ProcessCmdKey(ref message,oldBinding);
+                using var bmp=new Bitmap(Width,Height);
+                DrawToBitmap(bmp,new Rectangle(Point.Empty,Size));
+                bmp.Save("window.png",System.Drawing.Imaging.ImageFormat.Png);
+                query.Text="M4A1";
+                DrawToBitmap(bmp,new Rectangle(Point.Empty,Size));
+                bmp.Save("weapon.png",System.Drawing.Imaging.ImageFormat.Png);
+            }
+        };
+        query.TextChanged+=(_,_)=>Search();
+        query.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Down&&results.Items.Count>0){results.Focus();e.SuppressKeyPress=true;}};
+        results.SelectedIndexChanged+=(_,_)=>Display();
         sync.Click+=async (_,_)=>await LoadMode(true);refresh.Tick+=async (_,_)=>await LoadMode(true);
         hide.Tick+=(_,_)=>{popup.Hide();hide.Stop();};
         FormClosed+=(_,_)=>{UnregisterHotKey(Handle,1);refresh.Dispose();hide.Dispose();popup.Dispose();};
     }
-    void Save()=>File.WriteAllLines(Config,[mode.SelectedIndex.ToString(),lang.SelectedIndex.ToString(),key.SelectedIndex.ToString()]);
+    string Title(Item i)=>lang==0?i.Ru:i.En;
+    void DrawRow(object? sender,DrawItemEventArgs e){
+        if(e.Index<0||e.Index>=results.Items.Count)return;
+        var i=(Item)results.Items[e.Index];var r=e.Bounds;
+        bool selected=e.State.HasFlag(DrawItemState.Selected);
+        using var brush=new SolidBrush(selected?Field:Surface);
+        e.Graphics.FillRectangle(brush,r);
+        using var accent=new SolidBrush(selected?Accent:Tier(i.Slot));
+        e.Graphics.FillRectangle(accent,r.X,r.Y+4,LogicalToDeviceUnits(3),r.Height-8);
+        var box=Rectangle.Inflate(r,-LogicalToDeviceUnits(12),0);
+        const TextFormatFlags flags=TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter;
+        box.Height=r.Height/2;
+        TextRenderer.DrawText(e.Graphics,Title(i),results.Font,box,selected?Accent:White,flags);
+        box.Y+=box.Height;
+        TextRenderer.DrawText(e.Graphics,Price(i.Slot)+"  /  слот",count.Font,box,Muted,flags);
+        e.DrawFocusRectangle();
+    }
+    static string Price(int n)=>n>0?Item.Money(n):"—";
+    static string Combo(Keys keys){
+        var k=keys&Keys.KeyCode;
+        return (keys.HasFlag(Keys.Control)?"Ctrl + ":"")+(keys.HasFlag(Keys.Alt)?"Alt + ":"")+(keys.HasFlag(Keys.Shift)?"Shift + ":"")+
+               (k>=Keys.D0&&k<=Keys.D9?k.ToString()[1..]:k.ToString());
+    }
+    void Save()=>File.WriteAllLines(Config,[mode.ToString(),lang.ToString(),"0",((int)binding).ToString()]);
+    void Record(bool on){
+        if(on){
+            recording=true;
+            if(registered)UnregisterHotKey(Handle,1);
+            registered=false;key.Text="Нажмите сочетание…";
+            ocr.Text="Нажмите клавишу отдельно или вместе с Ctrl, Alt, Shift.   Esc — отменить.";
+        }else{recording=false;Setup();}
+    }
+    protected override bool ProcessCmdKey(ref Message msg,Keys data){
+        if(!recording)return base.ProcessCmdKey(ref msg,data);
+        var code=data&Keys.KeyCode;
+        if(code==Keys.Escape){Record(false);return true;}
+        if(code is Keys.ControlKey or Keys.ShiftKey or Keys.Menu or Keys.LWin or Keys.RWin)return true;
+        if(!Bind(data)){ocr.ForeColor=Accent;ocr.Text="Сочетание занято или зарезервировано Windows. Попробуйте другое или нажмите Esc.";return true;}
+        binding=data;recording=false;Setup();return true;
+    }
+    bool Bind(Keys data){
+        uint mods=0x4000u|(data.HasFlag(Keys.Alt)?1u:0)|(data.HasFlag(Keys.Control)?2u:0)|(data.HasFlag(Keys.Shift)?4u:0);
+        return registered=RegisterHotKey(Handle,1,mods,(uint)(data&Keys.KeyCode));
+    }
     void Setup(){
-        Save();UnregisterHotKey(Handle,1);
-        registered=RegisterHotKey(Handle,1,0x4000,(uint)Enum.Parse<Keys>(key.Text));
+        Save();
+        if(!registered)Bind(binding);
+        key.Text=Combo(binding)+"     ·     Изменить";
+        void PaintChoice(Button[] buttons,int selected){
+            for(int i=0;i<buttons.Length;i++){
+                buttons[i].BackColor=i==selected?Color.FromArgb(83,66,42):Field;
+                buttons[i].ForeColor=i==selected?Accent:Muted;
+                buttons[i].FlatAppearance.BorderSize=i==selected?1:0;buttons[i].FlatAppearance.BorderColor=Accent;
+            }
+        }
+        PaintChoice(modes,mode);PaintChoice(langs,lang);
         bool available;
         try{available=Scan.Available(Language);}catch{available=false;}
-        ocr.Text=!registered?"Клавиша занята. Выберите другую.":!available?
+        ocr.ForeColor=registered&&available?Mint:Accent;
+        ocr.Text=!registered?"Клавиша занята. Нажмите «Изменить» и выберите другую.":!available?
             $"Нет OCR для {Language}. Установите распознавание текста в параметрах языка Windows.":
-            $"Дождитесь подсказки с названием и нажмите {key.Text}. Окно можно свернуть.";
+            $"Наведите курсор на подсказку с названием и нажмите {Combo(binding)}. Приложение можно свернуть.";
         Display();
     }
     async Task LoadMode(bool force=false){
         if(!sync.Enabled)return;
-        sync.Enabled=mode.Enabled=false;
-        var id=Catalog.Modes[mode.SelectedIndex];var file=Path.Combine(Folder,id+".json");
+        sync.Enabled=false;foreach(var b in modes)b.Enabled=false;
+        var id=Catalog.Modes[mode];var file=Path.Combine(Folder,id+".v2.json");
         try{
             if(!force){
                 popup.Hide();catalog=null;Search();
@@ -100,31 +205,43 @@ class Dashboard:Form {
                 state.Text=Mode+"   /   Загрузка цен…";
                 catalog=await Task.Run(()=>Catalog.Fetch(id,file));Search();
             }
-            state.Text=$"{Mode}   /   {catalog.Items.Length} предметов   /   Кеш {File.GetLastWriteTime(file):dd.MM HH:mm}";
+            state.Text=$"{Mode}   /   {catalog.Items.Length} предметов   /   обновлено {File.GetLastWriteTime(file):dd.MM HH:mm}";
         }catch(Exception e){
-            state.Text=catalog==null?"Нет данных. Обновите цены. "+e.Message:$"Нет обновления. Кеш {File.GetLastWriteTime(file):dd.MM HH:mm}";
-        }finally{sync.Enabled=mode.Enabled=true;}
+            state.Text=catalog==null?"Нет данных. Обновите цены. "+e.Message:$"Нет обновления. обновлено {File.GetLastWriteTime(file):dd.MM HH:mm}";
+        }finally{sync.Enabled=true;foreach(var b in modes)b.Enabled=true;}
     }
     void Search(){
+        var previous=(results.SelectedItem as Item)?.En;
         results.BeginUpdate();results.Items.Clear();
         if(catalog!=null){
-            var rows=catalog.Search(query.Text.Length==0?"Видеокарта":query.Text).ToArray();
+            var rows=string.IsNullOrWhiteSpace(query.Text)?
+                new[]{"Graphics card","Colt M4A1 5.56x45 assault rifle","Gas analyzer","Bolts","LEDX Skin Transilluminator","Salewa first aid kit"}
+                .Select(s=>catalog.Identify(s)).OfType<Item>().Concat(catalog.Items.Take(12)).Distinct().Take(10).ToArray():
+                catalog.Search(query.Text).ToArray();
             results.Items.AddRange(rows);
-            if(rows.Length>0)results.SelectedIndex=0;
+            if(rows.Length>0)results.SelectedIndex=Math.Max(0,Array.FindIndex(rows,i=>i.En==previous));
         }
+        count.Text=catalog==null?"ЗАГРУЗКА":string.IsNullOrWhiteSpace(query.Text)?"ПРИМЕРЫ ДЛЯ ПРОВЕРКИ":$"РЕЗУЛЬТАТЫ    {results.Items.Count}";
         results.EndUpdate();Display();
     }
     void Display(){
-        if(results.SelectedItem is not Item i){sample.Text=catalog==null?"Нет каталога":"Не найдено";value.Text=details.Text=offers.Text="";return;}
-        sample.Text=lang.SelectedIndex==0?i.Ru:i.En;
-        value.Text=Item.Money(i.Slot)+" / слот";value.ForeColor=Tier(i.Slot);
-        details.Text=$"Барахолка     {i.Market}\n{i.Trader}     {(i.Best>0?Item.Money(i.Best):"—")}\nЯчеек     {i.Slots}\nДанные     {Stamp(i)}";
-        offers.Text=i.Offers;
+        foreach(var label in offers)label.Text="";
+        if(results.SelectedItem is not Item i){
+            sample.Text=catalog==null?"Ожидание каталога":"Попробуйте другое название";
+            value.Text=details.Text=hint.Text=seller.Text=market.Text=best.Text="";return;
+        }
+        sample.Text=Title(i);
+        hint.Text="ПРОВЕРКА    /    НАВЕДИТЕ НА НАЗВАНИЕ И НАЖМИТЕ "+Combo(binding).ToUpperInvariant();
+        value.Text=Price(i.Slot)+"   /   слот     ·     "+i.Slots+" яч.";value.ForeColor=Tier(i.Slot);
+        market.Text=i.Market;best.Text=Price(i.Best);seller.Text=i.Trader.ToUpperInvariant();
+        details.Text="Цены торговцев    /    "+Stamp(i);
+        var list=i.Offers.Split("   ·   ");
+        for(int j=0;j<Math.Min(offers.Length,list.Length);j++)offers[j].Text=list[j];
     }
     static string Stamp(Item i)=>i.Updated?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")??"нет даты";
     static Color Tier(int p)=>p switch{>=100000=>Accent,>=50000=>Color.Plum,>=25000=>Color.LightSkyBlue,>=10000=>Color.LightGreen,_=>Color.WhiteSmoke};
     protected override void WndProc(ref Message m){
-        if(m.Msg==0x312&&m.WParam==1&&!scanning)_=Check();
+        if(m.Msg==0x312&&m.WParam==1&&!scanning&&!recording)_=Check();
         base.WndProc(ref m);
     }
     async Task Check(){
@@ -133,11 +250,12 @@ class Dashboard:Form {
         try{
             if(data==null)throw new InvalidOperationException("Сначала загрузите цены.");
             await Task.Delay(45);
-            var i=await Scan.Read(p,language,data);
+            var hit=await Scan.Read(p,language,data);
             if(IsDisposed||data!=catalog)return;
-            if(i==null)throw new InvalidOperationException("Название не распознано. Дождитесь подсказки и повторите.");
+            if(hit==null)throw new InvalidOperationException("Название не распознано. Дождитесь подсказки и повторите.");
+            var i=hit.Item;
             popup.Present(p,language=="ru-RU"?i.Ru:i.En,
-                $"{Mode}    •    {Item.Money(i.Slot)} / слот\nБарахолка     {i.Market}\n{i.Trader}     {(i.Best>0?Item.Money(i.Best):"—")}\n{Stamp(i)}   ·   до комиссии",Tier(i.Slot));
+                $"{Mode}{(hit.Penalty>=10?"   ≈":"")}    •    {Price(i.Slot)} / слот\nБарахолка     {i.Market}\n{i.Trader}     {(i.Best>0?Item.Money(i.Best):"—")}\n{Stamp(i)}   ·   до комиссии",Tier(i.Slot));
         }catch(Exception e){if(!IsDisposed)popup.Present(p,"Tarkov++",e.Message,Accent);}
         finally{scanning=false;if(!IsDisposed)hide.Start();}
     }
@@ -145,11 +263,11 @@ class Dashboard:Form {
 class Popup:Form {
     protected override bool ShowWithoutActivation=>true;
     protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ExStyle|=0x080800A0;return cp;}}
-    readonly Label title=new(){Dock=DockStyle.Top,Height=62,Font=new Font("Segoe UI",11,FontStyle.Bold)};
+    readonly Label title=new(){Dock=DockStyle.Top,Height=82,Font=new Font("Segoe UI",11,FontStyle.Bold)};
     readonly Label body=new(){Dock=DockStyle.Fill,Font=new Font("Segoe UI",10),ForeColor=Color.WhiteSmoke};
     public Popup(){
         FormBorderStyle=FormBorderStyle.None;TopMost=true;ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;
-        BackColor=Color.FromArgb(20,25,29);Opacity=.96;Padding=new Padding(16);Size=new Size(356,215);AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
+        BackColor=Color.FromArgb(20,25,29);Opacity=.96;Padding=new Padding(16);Size=new Size(390,234);AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
         Controls.Add(body);Controls.Add(title);
     }
     public void Present(Point p,string name,string text,Color color){

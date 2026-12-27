@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><TargetFramework>net9.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><OutputType>Exe</OutputType></PropertyGroup>
-<ItemGroup><Compile Include="../Market.cs"/></ItemGroup>
+<ItemGroup><Compile Include="../Market.cs"/><Compile Include="../Matcher.cs"/></ItemGroup>
 </Project>

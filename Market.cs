@@ -10,7 +10,7 @@ record Item(string Ru, string En, string[] Aliases, int Slots, int Flea, bool Ba
     public override string ToString() => Ru;
 }
 
-class Catalog(Item[] rows)
+partial class Catalog(Item[] rows)
 {
     public static readonly string[] Modes = ["regular", "pve", "pvp-season"];
     static readonly Dictionary<string,string> Names = new(){
@@ -23,10 +23,10 @@ class Catalog(Item[] rows)
     public static string Key(string s) => new string(s.ToLowerInvariant().Replace('ё','е').Where(char.IsLetterOrDigit).ToArray());
     readonly Dictionary<string,Item?> exact = rows.SelectMany(i=>new[]{i.Ru,i.En}.Select(n=>(Key(n),i)))
         .GroupBy(x=>x.Item1).ToDictionary(g=>g.Key,g=>g.Select(x=>x.i).Distinct().Count()==1?g.First().i:null);
-    public Item? Identify(string text) => exact.GetValueOrDefault(Key(text));
+
     public IEnumerable<Item> Search(string s){
-        var k=Key(s);
-        return Items.Where(i=>i.Aliases.Any(a=>a.Contains(k))).OrderByDescending(i=>i.Aliases.Contains(k)).ThenBy(i=>i.Ru.Length).Take(40);
+        var k=Fold(Key(s));
+        return Items.Where(i=>searchIndex[i].Any(a=>a.Contains(k))).OrderByDescending(i=>searchIndex[i].Contains(k)).ThenBy(i=>i.Ru.Length).Take(40);
     }
 
     public static Item[] Parse(byte[] raw,byte[] ru,byte[] en){
@@ -46,6 +46,17 @@ class Catalog(Item[] rows)
             var b=e.GetValueOrDefault(name)??a;
             var aliases=new[]{a,b,r.GetValueOrDefault(shortName)??"",e.GetValueOrDefault(shortName)??""}
                         .Select(Key).Where(x=>x.Length>0).Distinct().ToArray();
+            if(v.GetProperty("types").EnumerateArray().Any(t=>t.GetString()=="gun")){
+                var models=new List<string>();
+                foreach(var (title,shortTitle) in new[]{(a,r.GetValueOrDefault(shortName)),(b,e.GetValueOrDefault(shortName))}){
+                    if(string.IsNullOrWhiteSpace(shortTitle))continue;
+                    var pos=title.IndexOf(shortTitle,StringComparison.OrdinalIgnoreCase);
+                    if(pos<0)continue;
+                    var tail=title[(pos+shortTitle.Length)..].Trim().Split(' ')[0];
+                    if(tail.Any(char.IsDigit))models.Add(Key(shortTitle+tail));
+                }
+                aliases=aliases.Concat(models).Distinct().ToArray();
+            }
             var offers=v.GetProperty("sellToTrader").EnumerateArray()
                 .Select(o=>(Who:Names.GetValueOrDefault(o.GetProperty("trader").GetString()!,"Торговец"),
                     Rub:o.GetProperty("priceRUB").Deserialize<int?>()??0,
