@@ -7,30 +7,58 @@ using Windows.Globalization;
 
 partial class Dashboard{
     bool inventoryOpen;
+    sealed class SelectionOverlay:Form{
+        readonly Bitmap snapshot;
+        readonly Bitmap shaded;
+        public SelectionOverlay(Bitmap source){
+            snapshot=source;
+            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Opaque,true);
+            shaded=new Bitmap(source);
+            using var g=Graphics.FromImage(shaded);
+            using var shade=new SolidBrush(Color.FromArgb(110,0,0,0));
+            g.FillRectangle(shade,0,0,source.Width,source.Height);
+            TextRenderer.DrawText(g,"  Выделите одну сетку по границам ячеек   ·   Esc — отменить  ",SystemFonts.MessageBoxFont,new Point(20,16),Ink,Accent);
+        }
+        protected override void Dispose(bool disposing){if(disposing)shaded.Dispose();base.Dispose(disposing);}
+        public Rectangle Area {get;private set;}
+        Point? start;
+        protected override void OnPaintBackground(PaintEventArgs e){}
+        protected override void OnPaint(PaintEventArgs e){
+            var clip=e.ClipRectangle;
+            e.Graphics.DrawImage(shaded,clip,clip,GraphicsUnit.Pixel);
+            var active=Rectangle.Intersect(clip,Area);
+            if(active.Width>0&&active.Height>0)e.Graphics.DrawImage(snapshot,active,active,GraphicsUnit.Pixel);
+            if(Area.Width>0){using var border=new Pen(Accent,2);e.Graphics.DrawRectangle(border,Area);}
+        }
+        protected override void OnMouseDown(MouseEventArgs e){
+            if(e.Button!=MouseButtons.Left){DialogResult=DialogResult.Cancel;return;}
+            start=e.Location;Capture=true;
+        }
+        protected override void OnMouseMove(MouseEventArgs e){
+            if(start is not Point p)return;
+            var old=Area;
+            Area=Rectangle.Intersect(ClientRectangle,Rectangle.FromLTRB(Math.Min(p.X,e.X),Math.Min(p.Y,e.Y),Math.Max(p.X,e.X),Math.Max(p.Y,e.Y)));
+            if(old==Area)return;
+            using var dirty=new Region(Rectangle.Inflate(old,3,3));
+            dirty.Union(Rectangle.Inflate(Area,3,3));
+            var same=Rectangle.Intersect(old,Area);
+            if(same.Width>6&&same.Height>6)dirty.Exclude(Rectangle.Inflate(same,-3,-3));
+            Invalidate(dirty);
+        }
+        protected override void OnMouseUp(MouseEventArgs e){
+            if(start==null)return;
+            OnMouseMove(e);start=null;Capture=false;
+            DialogResult=Area.Width>=32&&Area.Height>=32?DialogResult.OK:DialogResult.Cancel;
+        }
+    }
     static Bitmap? SelectArea(){
         var bounds=Screen.FromPoint(Cursor.Position).Bounds;
         using var screen=new Bitmap(bounds.Width,bounds.Height);
         using(var g=Graphics.FromImage(screen))g.CopyFromScreen(bounds.Location,Point.Empty,bounds.Size);
-        using var picker=new Form{StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,Bounds=bounds,
-            TopMost=true,Cursor=Cursors.Cross,BackgroundImage=screen,BackgroundImageLayout=ImageLayout.None,KeyPreview=true};
-        Point? start=null;
-        Rectangle area=default;
+        using var picker=new SelectionOverlay(screen){StartPosition=FormStartPosition.Manual,FormBorderStyle=FormBorderStyle.None,Bounds=bounds,
+            TopMost=true,Cursor=Cursors.Cross,KeyPreview=true};
         picker.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)picker.DialogResult=DialogResult.Cancel;};
-        picker.MouseDown+=(_,e)=>{if(e.Button==MouseButtons.Left)start=e.Location;else picker.DialogResult=DialogResult.Cancel;};
-        picker.MouseMove+=(_,e)=>{
-            if(start is not Point p)return;
-            area=Rectangle.Intersect(picker.ClientRectangle,Rectangle.FromLTRB(Math.Min(p.X,e.X),Math.Min(p.Y,e.Y),Math.Max(p.X,e.X),Math.Max(p.Y,e.Y)));
-            picker.Invalidate();
-        };
-        picker.Paint+=(_,e)=>{
-            using var shade=new SolidBrush(Color.FromArgb(110,0,0,0));
-            using var border=new Pen(Accent,2);
-            var g=e.Graphics;g.ExcludeClip(area);g.FillRectangle(shade,picker.ClientRectangle);g.ResetClip();
-            if(area.Width>0)g.DrawRectangle(border,area);
-            TextRenderer.DrawText(g,"  Выделите одну прямоугольную сетку по границам ячеек   ·   Esc — отменить  ",SystemFonts.MessageBoxFont,new Point(20,16),Ink,Accent);
-        };
-        picker.MouseUp+=(_,_)=>picker.DialogResult=area.Width>=32&&area.Height>=32?DialogResult.OK:DialogResult.Cancel;
-        return picker.ShowDialog()==DialogResult.OK?screen.Clone(area,PixelFormat.Format32bppArgb):null;
+        return picker.ShowDialog()==DialogResult.OK?screen.Clone(picker.Area,PixelFormat.Format32bppArgb):null;
     }
     static async Task<(byte[,] Gray,Reading[] Words)> Measure(Bitmap shot,string language){
         int w=shot.Width,h=shot.Height;

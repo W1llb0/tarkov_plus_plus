@@ -18,8 +18,9 @@ static class Program {
 }
 
 partial class Dashboard:Form {
-    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
-    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
+    readonly Hotkeys shortcuts=new();
+    readonly Button scanButton=new();
+    int checks;
     static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TarkovPlus");
     static readonly Color Ink=Color.FromArgb(15,18,21),Surface=Color.FromArgb(26,31,36),Field=Color.FromArgb(38,45,51),
         Accent=Color.FromArgb(247,195,103),Muted=Color.FromArgb(173,185,193),White=Color.FromArgb(242,245,245),Mint=Color.FromArgb(113,225,182);
@@ -97,7 +98,7 @@ partial class Dashboard:Form {
         Add(new Button(),429,158,138,38,"Запасы  +",10,true,Field).Click+=(_,_)=>{
             if(catalog==null)return;using var f=Tracker();f.ShowDialog(this);};
         Add(new Button(),575,158,146,38,"Цвета и комиссия",10,true,Field).Click+=(_,_)=>Configure();
-        var scanButton=Add(new Button(),729,158,187,38,"Скан   Ctrl+Shift+F7",10,true,Field);
+        Add(scanButton,729,158,187,38,"Скан   Ctrl+Shift+F7",10,true,Field);
         scanButton.Click+=async (_,_)=>await Inventory();
         Add(new Label(),50,218,58,43,"Поиск",10,true,Field,Muted);
         Add(query,112,228,236,26,"",11,false,Field);query.BorderStyle=BorderStyle.None;
@@ -127,7 +128,11 @@ partial class Dashboard:Form {
             var area=Screen.FromControl(this).WorkingArea;
             if(Height>area.Height||Width>area.Width){Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));Location=area.Location;}
             if(!Environment.GetCommandLineArgs().Contains("--ui-test"))_=UpdateApp(true);
-            if(binding==(Keys.Control|Keys.Shift|Keys.F7)||!RegisterHotKey(Handle,2,0x4006,(uint)Keys.F7))scanButton.Text="Сканировать мышью";
+            shortcuts.Press+=id=>{
+                if(IsDisposed||recording||scanning||inventoryOpen)return;
+                if(id==1)_=Check();
+                else if(id==2&&Enabled)_=Inventory();
+            };
             results.ItemHeight=LogicalToDeviceUnits(50);Setup();await LoadMode();refresh.Start();
             if(Environment.GetCommandLineArgs().Contains("--ui-test")){
                 if(catalog==null){File.WriteAllText("ui-failure.txt",state.Text);Environment.Exit(2);}
@@ -177,6 +182,13 @@ partial class Dashboard:Form {
                 popup.Hide();
                 DrawToBitmap(bmp,new Rectangle(Point.Empty,Size));
                 bmp.Save("weapon.png",System.Drawing.Imaging.ImageFormat.Png);
+                WindowState=FormWindowState.Minimized;
+                var before=checks;
+                File.WriteAllText("ready.txt","F8");
+                for(int n=0;n<200&&(checks==before||scanning||!popup.Visible);n++)await Task.Delay(100);
+                if(checks==before||scanning||!popup.Visible)throw new InvalidOperationException("Global hotkey did not produce a popup");
+                Snap(popup,"hotkey");
+                WindowState=FormWindowState.Normal;
             }
         };
         query.TextChanged+=(_,_)=>Search(false);
@@ -184,7 +196,7 @@ partial class Dashboard:Form {
         results.SelectedIndexChanged+=(_,_)=>{quantity.Value=1;Display();};
         sync.Click+=async (_,_)=>await LoadMode(true);refresh.Tick+=async (_,_)=>await LoadMode(true);
         hide.Tick+=(_,_)=>{popup.Hide();hide.Stop();};
-        FormClosed+=(_,_)=>{lifetime.Cancel();UnregisterHotKey(Handle,2);UnregisterHotKey(Handle,1);refresh.Dispose();hide.Dispose();popup.Dispose();};
+        FormClosed+=(_,_)=>{lifetime.Cancel();shortcuts.Dispose();refresh.Dispose();hide.Dispose();popup.Dispose();};
     }
     async Task UpdateApp(bool startup){
         if(!update.Enabled)return;
@@ -247,7 +259,7 @@ partial class Dashboard:Form {
     void Record(bool on){
         if(on){
             recording=true;
-            if(registered)UnregisterHotKey(Handle,1);
+            if(registered)shortcuts.Remove(1);
             registered=false;key.Text="Нажмите сочетание…";
             ocr.Text="Нажмите клавишу отдельно или вместе с Ctrl, Alt, Shift.   Esc — отменить.";
         }else{recording=false;Setup();}
@@ -261,12 +273,14 @@ partial class Dashboard:Form {
         binding=data;recording=false;Setup();return true;
     }
     bool Bind(Keys data){
-        uint mods=0x4000u|(data.HasFlag(Keys.Alt)?1u:0)|(data.HasFlag(Keys.Control)?2u:0)|(data.HasFlag(Keys.Shift)?4u:0);
-        return registered=RegisterHotKey(Handle,1,mods,(uint)(data&Keys.KeyCode));
+        if(data==Hotkeys.Grid)shortcuts.Remove(2);
+        return registered=shortcuts.Register(1,data);
     }
     void Setup(){
         Save();
         if(!registered)Bind(binding);
+        shortcuts.Remove(2);
+        scanButton.Text=binding!=Hotkeys.Grid&&shortcuts.Register(2,Hotkeys.Grid)?"Скан   Ctrl+Shift+F7":"Сканировать мышью";
         key.Text=Combo(binding)+"     ·     Изменить";
         void PaintChoice(Button[] buttons,int selected){
             for(int i=0;i<buttons.Length;i++){
@@ -334,11 +348,6 @@ partial class Dashboard:Form {
         report.Text=string.Join("\n",new[]{i.Sale((int)quantity.Value,prefs.Discount),prefs.Needs(i,Book),i.Extra(catalog!,Book),i.Offers,Stamp(i)}.Where(x=>x!="")).Replace("\n","\r\n");
     }
     static string Stamp(Item i)=>i.Updated?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")??"нет даты";
-    protected override void WndProc(ref Message m){
-        if(m.Msg==0x312&&m.WParam==1&&!scanning&&!recording)_=Check();
-        if(m.Msg==0x312&&m.WParam==2&&!scanning&&!recording&&Enabled)_=Inventory();
-        base.WndProc(ref m);
-    }
     string Card(Item i,int? quantity,int penalty,Catalog data){
         int q=quantity??1;
         return string.Join("\n",new[]{
@@ -347,13 +356,21 @@ partial class Dashboard:Form {
         }.Where(x=>x!=""));
     }
     async Task Check(){
-        scanning=true;hide.Stop();hide.Interval=4500;popup.Hide();
+        scanning=true;checks++;
         var p=Cursor.Position;var data=catalog;var language=Language;
         try{
-            if(data==null)throw new InvalidOperationException("Сначала загрузите цены.");
+            hide.Stop();hide.Interval=4500;popup.Hide();
+            ocr.Text=$"Проверка {checks}   ·   {Combo(binding)}   ·   Читаю название…";
+            if(data==null)throw new InvalidOperationException("Каталог ещё не загружен. Проверьте подключение и нажмите «Обновить цены».");
+
             await Task.Delay(45);
-            var hit=await Scan.Read(p,language,data);
-            if(IsDisposed||data!=catalog)return;
+            var job=Task.Run(()=>Scan.Read(p,language,data));
+            if(await Task.WhenAny(job,Task.Delay(350))!=job&&!IsDisposed)
+                popup.Present(p,"Tarkov++   ·   "+Combo(binding),"Читаю название…",Accent,true);
+            var hit=await job.WaitAsync(TimeSpan.FromSeconds(4));
+            if(IsDisposed)return;
+            if(data!=catalog)throw new InvalidOperationException("Каталог обновился. Повторите проверку.");
+            ocr.Text=$"Проверка {checks}   ·   {Combo(binding)}   ·   {hit?.Item.Ru}";
             if(hit==null)throw new InvalidOperationException("Название не распознано. Дождитесь подсказки и повторите.");
             var i=hit.Item;
             if(hit.Variants!=null){
@@ -364,11 +381,18 @@ partial class Dashboard:Form {
             string text=Card(i,hit.Quantity,hit.Penalty,data);
             hide.Interval=7500;
             popup.Present(p,language=="ru-RU"?i.Ru:i.En,text,Tier(Slot(i)));
-        }catch(Exception e){if(!IsDisposed)popup.Present(p,"Tarkov++",e.Message,Accent);}
+        }catch(Exception e){
+            if(!IsDisposed){
+                var reason=e is TimeoutException?"OCR не ответил за 4 секунды. Повторите проверку.":e.Message;
+                ocr.Text=$"Проверка {checks}   ·   "+reason;
+                popup.Present(p,"Tarkov++   ·   "+Combo(binding),reason,Accent,true);
+            }
+        }
         finally{scanning=false;if(!IsDisposed)hide.Start();}
     }
 }
 class Popup:Form {
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
     protected override bool ShowWithoutActivation=>true;
     protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ExStyle|=0x080800A0;return cp;}}
     readonly Label title=new(){Dock=DockStyle.Top,Height=82,Font=new Font("Segoe UI",11,FontStyle.Bold)};
@@ -387,6 +411,8 @@ class Popup:Form {
         title.Text=name;title.ForeColor=color;body.Text=text;
         var r=Screen.FromPoint(p).WorkingArea;
         Location=new Point(Math.Max(r.Left,p.X+Width+24<r.Right?p.X+24:p.X-Width-24),Math.Max(r.Top,Math.Min(p.Y+20,r.Bottom-Height)));
-        Show();
+        if(!Visible)Show();
+        SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013);
+        Refresh();
     }
 }

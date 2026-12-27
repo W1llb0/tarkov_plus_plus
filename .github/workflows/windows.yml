@@ -20,8 +20,13 @@ jobs:
             for ($n=0; $n -lt 55; $n++) {
               Start-Sleep -Seconds 2
               $p.Refresh()
+              if ((Test-Path "ready.txt") -and !$sent) {
+                Add-Type -AssemblyName System.Windows.Forms
+                [System.Windows.Forms.SendKeys]::SendWait("{F8}")
+                $sent = $true
+              }
               if ($p.HasExited) { throw "Early exit $($p.ExitCode)" }
-              if ($p.MainWindowTitle -like 'Tarkov++*' -and $p.Responding -and (Test-Path "$env:LOCALAPPDATA\TarkovPlus\regular.v4.json") -and (Test-Path "weapon.png")) {
+              if ($p.MainWindowTitle -like 'Tarkov++*' -and $p.Responding -and (Test-Path "$env:LOCALAPPDATA\TarkovPlus\regular.v4.json") -and (Test-Path "hotkey.png")) {
                 Write-Host "Window responsive and PvP cache created"
                 return
               }
