@@ -14,7 +14,7 @@ sealed class Artwork:IDisposable{
     public Action? Changed;
     public Bitmap? this[string id]=>images.GetValueOrDefault(id);
     static Bitmap Decode(byte[] bytes){
-        if(WebPGetInfo(bytes,(nuint)bytes.Length,out var w,out var h)==0||w<1||h<1||w*h>1600000)throw new InvalidDataException();
+        if(WebPGetInfo(bytes,(nuint)bytes.Length,out var w,out var h)==0||w<1||h<1||(long)w*h>1600000)throw new InvalidDataException();
         var bitmap=new Bitmap(w,h,PixelFormat.Format32bppArgb);
         try{
             var b=bitmap.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
@@ -27,7 +27,10 @@ sealed class Artwork:IDisposable{
     public Task Load(string id){
         if(stop.IsCancellationRequested||images.ContainsKey(id)||id.Length!=24||!id.All(Uri.IsHexDigit)||
            failures.GetValueOrDefault(id)>DateTime.UtcNow)return Task.CompletedTask;
-        if(!loading.TryGetValue(id,out var job))loading[id]=job=Fetch(id);
+        if(!loading.TryGetValue(id,out var job)){
+            if(loading.Count>=16)return Task.CompletedTask;
+            loading[id]=job=Fetch(id);
+        }
         return job;
     }
     async Task Fetch(string id){
@@ -39,9 +42,9 @@ sealed class Artwork:IDisposable{
             var bmp=await Task.Run(()=>Decode(bytes),stop.Token);
             if(stop.IsCancellationRequested){bmp.Dispose();return;}
             if(images.Count>=48){var first=images.First();images.Remove(first.Key);first.Value.Dispose();}
-            images[id]=bmp;Changed?.Invoke();
+            images[id]=bmp;
         }catch(Exception){failures[id]=DateTime.UtcNow.AddMinutes(2);}
-        finally{loading.Remove(id);slots.Release();}
+        finally{loading.Remove(id);slots.Release();if(!stop.IsCancellationRequested)Changed?.Invoke();}
     }
     public void Dispose(){stop.Cancel();foreach(var img in images.Values)img.Dispose();images.Clear();}
 }

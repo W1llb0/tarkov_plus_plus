@@ -50,7 +50,7 @@ partial class Dashboard:Form {
     }
     public Dashboard(){
         Directory.CreateDirectory(Folder);
-        Text="Tarkov++   /   Проверка цен";BackColor=Ink;ClientSize=new Size(1040,700);
+        Text="Tarkov++   /   Проверка цен";BackColor=Ink;ClientSize=new Size(1000,672);
         FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
         AutoScroll=true;DoubleBuffered=true;
         var cfg=File.Exists(Config)?File.ReadAllLines(Config):[];
@@ -73,6 +73,9 @@ partial class Dashboard:Form {
             notes.ItemHeight=LogicalToDeviceUnits(40);results.ItemHeight=LogicalToDeviceUnits(Row);Setup();await LoadMode();refresh.Start();
             if(Environment.GetCommandLineArgs().Contains("--ui-test")){
                 if(catalog==null){File.WriteAllText("ui-failure.txt",state.Text);Environment.Exit(2);}
+                query.Text="zzzzxxxxzzzznonexistent";
+                if(!empty.Visible||results.Items.Count!=0)throw new Exception("Search empty state");
+                query.Clear();
                 var oldBinding=binding;
                 Message message=Message.Create(Handle,0x100,0,0);
                 key.PerformClick();
@@ -184,7 +187,7 @@ partial class Dashboard:Form {
         if(on){
             recording=true;
             if(registered)shortcuts.Remove(1);
-            registered=false;key.Text="Нажмите сочетание…";
+            registered=false;key.Text="Нажмите клавиши";
             ocr.Text="Нажмите клавишу отдельно или вместе с Ctrl, Alt, Shift.   Esc — отменить.";
         }else{recording=false;Setup();}
     }
@@ -244,7 +247,7 @@ partial class Dashboard:Form {
             }
             state.Text=$"{Mode}   /   {catalog.Items.Length} предметов   /   обновлено в {File.GetLastWriteTime(file):HH:mm}";
         }catch(Exception e){
-            state.Text=catalog==null?"Нет данных. Обновите цены. "+e.Message:$"Нет обновления. обновлено в {File.GetLastWriteTime(file):HH:mm}";
+            state.Text=catalog==null?"Нет данных. Обновите цены. "+e.Message:$"Нет связи. Цены на {File.GetLastWriteTime(file):HH:mm}";
         }finally{sync.Enabled=true;foreach(var b in modes)b.Enabled=true;}
     }
     void Search(bool preserve=true){
@@ -339,9 +342,9 @@ class Popup:Form {
         Add(name,heading,color,6);
         var rows=text.Split('\n',StringSplitOptions.RemoveEmptyEntries);
         for(int i=0;i<rows.Length;i++){
-            bool price=!multi&&i is 1 or 2;
-            var fg=multi?Dashboard.White:i==0||i==rows.Length-1?Dashboard.Muted:i==2?Dashboard.Mint:Dashboard.White;
-            Add(rows[i],price?strong:Font,fg,!multi&&i is 0 or 2?9:4);
+            bool price=!multi&&rows[i].StartsWith("✓");
+            var fg=multi?Dashboard.White:i==0||i==rows.Length-1?Dashboard.Muted:price?Dashboard.Mint:Dashboard.White;
+            Add(rows[i],price?strong:Font,fg,!multi&&i==0?9:4);
         }
         ClientSize=new Size(width,y+U(10));
         Location=new Point(Math.Max(r.Left,p.X+Width+24<r.Right?p.X+24:p.X-Width-24),Math.Max(r.Top,Math.Min(p.Y+20,r.Bottom-Height)));

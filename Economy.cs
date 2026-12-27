@@ -50,8 +50,10 @@ partial record Item{
     public string Sale(int q,int discount){
         long net=Net(q,discount),trader=(long)Best*q;
         var flea=Flea>0?$"Барахолка   {Money((long)Flea*q)}  −  {Money(Fee(q,discount))} ≈ {Money(net)}":$"Барахолка   {Market}";
-        return (q>1?$"За 1 шт.   {Money(Flea>0?Flea:Best)}  × {q}\n":"")+flea+"\n"+(Best>0?$"{Trader}   {Money(trader)}":"Торговцы   —")+
-            (Math.Max(net,trader)>0?"    ·    Выгоднее "+(net>trader?"барахолка":Trader):"");
+        var dealer=Best>0?$"{Trader}   {Money(trader)}":"Торговцы   —";
+        if(net>trader)flea="✓  "+flea;
+        else if(trader>0)dealer="✓  "+dealer;
+        return (q>1?$"За 1 шт.   {Money(Flea>0?Flea:Best)}  × {q}\n":"")+flea+"\n"+dealer;
     }
     public string Extra(Catalog catalog,Guide guide){
         var details=new List<string>();

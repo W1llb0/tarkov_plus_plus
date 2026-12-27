@@ -4,10 +4,10 @@ partial class Dashboard{
     Guide Book=>Guide.All[Catalog.Modes[mode]];
     int Slot(Item i)=>i.PerSlot(prefs.Discount);
     Color Tier(int p)=>Color.FromArgb(unchecked((int)0xff000000)|prefs.Colors[prefs.Thresholds.Count(n=>p>=n)]);
-    static Form Dialog(string title,int w,int h)=>new(){
+    static Form Dialog(string title,int w,int h){var dialog=new Form{
         Text="Tarkov++    /    "+title,ClientSize=new(w,h),StartPosition=FormStartPosition.CenterParent,
         Font=new Font("Segoe UI",10),BackColor=Ink,ForeColor=White,MinimizeBox=false,AutoScroll=true,
-        AutoScaleMode=AutoScaleMode.Dpi,AutoScaleDimensions=new(96,96)};
+        AutoScaleMode=AutoScaleMode.Dpi,AutoScaleDimensions=new(96,96)};ThemeWindow(dialog);return dialog;}
     static T Put<T>(Form f,T c,int x,int y,int w,int h,string text="") where T:Control{
         c.SetBounds(f.LogicalToDeviceUnits(x),f.LogicalToDeviceUnits(y),f.LogicalToDeviceUnits(w),f.LogicalToDeviceUnits(h));
         if(text!="")c.Text=text;
