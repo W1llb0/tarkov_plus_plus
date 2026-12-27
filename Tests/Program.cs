@@ -9,6 +9,7 @@ foreach(var mode in Catalog.Modes){
        c.Identify("zzz nonsense")!=null||rows.Any(i=>i.Banned&&i.Flea!=0)||rows.All(i=>i.Flea<=0))throw new Exception(mode);
     foreach(var group in c.Items.SelectMany(i=>new[]{(Name:i.Ru,Item:i),(Name:i.En,Item:i)}).GroupBy(x=>Catalog.Key(x.Name))){
         var unique=group.Select(x=>x.Item).Distinct().ToArray();
+        if(c.MatchName(group.First().Name) is not {} m || (m.Variants??[m.Item]).Length!=unique.Length)throw new Exception("incomplete "+group.Key);
         if(c.Identify(group.First().Name)!=(unique.Length==1?unique[0]:null))throw new Exception(group.Key);
     }
     Console.WriteLine("Unique RU "+c.Items.Count(i=>c.Identify(i.Ru)==i)+" EN "+c.Items.Count(i=>c.Identify(i.En)==i));

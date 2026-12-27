@@ -1,6 +1,15 @@
 using System.Text.RegularExpressions;
 
-record MatchResult(Item Item, int Penalty);
+record MatchResult(Item Item, int Penalty,Item[]? Variants=null){
+    public string Range(){
+        static string Prices(IEnumerable<int> prices){
+            var p=prices.Where(n=>n>0).Distinct().Order().ToArray();
+            return p.Length switch{0=>"нет цен",1=>Item.Money(p[0]),_=>Item.Money(p[0])+" – "+Item.Money(p[^1])};
+        }
+        var rows=Variants!;
+        return $"Одинаковое название у {rows.Length} вариантов\nБарахолка   {Prices(rows.Select(i=>i.Flea))}\nТорговцы   {Prices(rows.Select(i=>i.Best))}\nПо доступным ценам до комиссии";
+    }
+}
 partial class Catalog
 {
     // OCR often switches alphabets within the model and caliber.
@@ -11,6 +20,7 @@ partial class Catalog
             span[i]=at<0?s[i]:dst[at];
         }
     });
+    readonly ILookup<string,Item> duplicates=rows.SelectMany(i=>new[]{Key(i.Ru),Key(i.En)}.Distinct().Select(k=>(k,i))).ToLookup(x=>x.k,x=>x.i);
     readonly Dictionary<Item,string[]> searchIndex=rows.ToDictionary(i=>i,i=>i.Aliases.Select(Fold).Distinct().ToArray());
     static Dictionary<string,Item?> Index(IEnumerable<(string Name,Item Item)> names){
         var result=new Dictionary<string,Item?>();
@@ -25,10 +35,14 @@ partial class Catalog
     readonly ILookup<int,(string Name,Item Item)> lengths=rows.SelectMany(i=>new[]{i.Ru,i.En}.Select(n=>(Name:Fold(Key(n)),Item:i))).ToLookup(x=>x.Name.Length);
     static readonly Regex Extra=new(@"\s*(?:[\[(]?\s*\d+(?:[.,]\d+)?\s*(?:/\s*\d+|%|кг|kg|шт\.?)\s*[\])]?|[xх×]\s*\d+\s*шт\.?)\s*$",RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(100));
     public bool Ambiguous(string text)=>aliases.TryGetValue(Fold(Key(text)),out var hit)&&hit==null;
-    public Item? Identify(string text)=>MatchName(text)?.Item;
+    public Item? Identify(string text)=>MatchName(text) is {Variants:null} hit?hit.Item:null;
     public MatchResult? MatchName(string text,bool approximate=true){
         string key=Key(text.Replace('×','x'));
-        if(exact.TryGetValue(key,out var item))return item==null?null:new(item,0);
+        if(exact.TryGetValue(key,out var item)){
+            if(item!=null)return new(item,0);
+            var variants=duplicates[key].ToArray();
+            return new(variants[0],0,variants);
+        }
         string k=Fold(key);
         if(full.TryGetValue(k,out item))return item==null?null:new(item,1);
         if(k.Length>=2&&aliases.TryGetValue(k,out item)&&item!=null)return new(item,16);

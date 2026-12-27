@@ -40,6 +40,18 @@ class Dashboard:Form {
         Controls.Add(c);c.BringToFront();return c;
     }
     void Caption(int x,int y,int w,string s,Color? bg=null)=>Add(new Label(),x,y,w,22,s,9,true,bg,Muted);
+    protected override void OnPaintBackground(PaintEventArgs e){
+        base.OnPaintBackground(e);
+        var g=e.Graphics;
+        g.TranslateTransform(AutoScrollPosition.X,AutoScrollPosition.Y);
+        g.ScaleTransform(DeviceDpi/96f,DeviceDpi/96f);
+        using var panel=new SolidBrush(Surface);
+        using var field=new SolidBrush(Field);
+        g.FillRectangle(panel,24,204,348,408);
+        g.FillRectangle(panel,388,204,528,408);
+        g.FillRectangle(field,40,218,316,43);
+        g.ResetTransform();
+    }
     public Dashboard(){
         Directory.CreateDirectory(Folder);
         Text="Tarkov++   /   Проверка цен";BackColor=Ink;ClientSize=new Size(940,656);
@@ -72,15 +84,12 @@ class Dashboard:Form {
         key.LostFocus+=(_,_)=>{if(recording)Record(false);};
         Deactivate+=(_,_)=>{if(recording)Record(false);};
         Add(ocr,24,155,892,40,"",10,false,Ink,Mint);
-        Add(new Label(),24,204,348,408,"",10,false,Surface);
-        Add(new Label(),40,218,316,43,"",10,false,Field);
         Add(query,52,228,292,26,"",11,false,Field);query.BorderStyle=BorderStyle.None;
         query.PlaceholderText="Найти предмет или модель";query.AccessibleName="Поиск по названию";
         Add(count,42,267,310,25,"",9,true,Surface,Muted);
         Add(results,32,297,332,305,"",10,false,Surface);
         results.DrawMode=DrawMode.OwnerDrawFixed;results.ItemHeight=50;results.DrawItem+=DrawRow;
         results.IntegralHeight=false;results.BorderStyle=BorderStyle.None;results.AccessibleName="Предметы";
-        Add(new Label(),388,204,528,408,"",10,false,Surface);
         Add(hint,410,216,484,24,"",9,true,Surface,Accent);
         Add(sample,410,244,484,75,"",14,true,Surface);
         sample.AutoEllipsis=true;
@@ -117,7 +126,7 @@ class Dashboard:Form {
                 bmp.Save("weapon.png",System.Drawing.Imaging.ImageFormat.Png);
             }
         };
-        query.TextChanged+=(_,_)=>Search();
+        query.TextChanged+=(_,_)=>Search(false);
         query.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Down&&results.Items.Count>0){results.Focus();e.SuppressKeyPress=true;}};
         results.SelectedIndexChanged+=(_,_)=>Display();
         sync.Click+=async (_,_)=>await LoadMode(true);refresh.Tick+=async (_,_)=>await LoadMode(true);
@@ -210,8 +219,8 @@ class Dashboard:Form {
             state.Text=catalog==null?"Нет данных. Обновите цены. "+e.Message:$"Нет обновления. обновлено {File.GetLastWriteTime(file):dd.MM HH:mm}";
         }finally{sync.Enabled=true;foreach(var b in modes)b.Enabled=true;}
     }
-    void Search(){
-        var previous=(results.SelectedItem as Item)?.En;
+    void Search(bool preserve=true){
+        var previous=preserve?(results.SelectedItem as Item)?.En:null;
         results.BeginUpdate();results.Items.Clear();
         if(catalog!=null){
             var rows=string.IsNullOrWhiteSpace(query.Text)?
@@ -231,7 +240,7 @@ class Dashboard:Form {
             value.Text=details.Text=hint.Text=seller.Text=market.Text=best.Text="";return;
         }
         sample.Text=Title(i);
-        hint.Text="ПРОВЕРКА    /    НАВЕДИТЕ НА НАЗВАНИЕ И НАЖМИТЕ "+Combo(binding).ToUpperInvariant();
+        hint.Text="ПРОВЕРИТЬ НАЗВАНИЕ    /    "+Combo(binding).ToUpperInvariant();
         value.Text=Price(i.Slot)+"   /   слот     ·     "+i.Slots+" яч.";value.ForeColor=Tier(i.Slot);
         market.Text=i.Market;best.Text=Price(i.Best);seller.Text=i.Trader.ToUpperInvariant();
         details.Text="Цены торговцев    /    "+Stamp(i);
@@ -254,6 +263,10 @@ class Dashboard:Form {
             if(IsDisposed||data!=catalog)return;
             if(hit==null)throw new InvalidOperationException("Название не распознано. Дождитесь подсказки и повторите.");
             var i=hit.Item;
+            if(hit.Variants!=null){
+                popup.Present(p,language=="ru-RU"?i.Ru:i.En,hit.Range(),Accent);
+                return;
+            }
             popup.Present(p,language=="ru-RU"?i.Ru:i.En,
                 $"{Mode}{(hit.Penalty>=10?"   ≈":"")}    •    {Price(i.Slot)} / слот\nБарахолка     {i.Market}\n{i.Trader}     {(i.Best>0?Item.Money(i.Best):"—")}\n{Stamp(i)}   ·   до комиссии",Tier(i.Slot));
         }catch(Exception e){if(!IsDisposed)popup.Present(p,"Tarkov++",e.Message,Accent);}
