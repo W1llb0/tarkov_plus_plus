@@ -1,7 +1,7 @@
 """Generate compact gradient references from a cached Tarkov.dev item feed. Requires Pillow."""
 from PIL import Image
 import sys, pathlib, json, concurrent.futures, threading, http.client, time, io, re
-feed, cache, out = sys.argv[1:]
+feed, cache, out = sys.argv[1:4]
 cache=pathlib.Path(cache)
 cache.mkdir(exist_ok=True)
 local=threading.local()
@@ -11,6 +11,7 @@ def get(item):
     file=cache/(key+'.webp')
     for _ in range(2):
         try:
+            if not file.exists() and "--offline" in sys.argv:return
             if not file.exists():
                 if not getattr(local,'conn',None):
                     local.conn=http.client.HTTPSConnection('assets.tarkov.dev',timeout=12)
@@ -34,7 +35,7 @@ def get(item):
                     diff=pixels[j+1]-pixels[j]
                     bits=(bits<<1)|int(diff>0)
                     mask=(mask<<1)|int(abs(diff)>=4)
-            return bytes.fromhex(key)+bits.to_bytes(32,'little')+mask.to_bytes(32,'little')
+            return bytes.fromhex(key)+bits.to_bytes(32,'little')+mask.to_bytes(32,'little')+bytes(pixels)
         except Exception as e:
             local.conn=None
             time.sleep(.8)

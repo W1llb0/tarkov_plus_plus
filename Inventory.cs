@@ -73,9 +73,16 @@ partial class Dashboard{
         try{
             var engine=OcrEngine.TryCreateFromLanguage(new Language(language));
             if(engine!=null&&Math.Max(w,h)<=OcrEngine.MaxImageDimension){
-                using var image=SoftwareBitmap.CreateCopyFromBuffer(raw.AsBuffer(),BitmapPixelFormat.Bgra8,w,h,BitmapAlphaMode.Ignore);
+                int factor=Math.Max(w,h)<=Math.Min(1600,OcrEngine.MaxImageDimension/2)?2:1;
+                if(factor==2){
+                    using var enlarged=new Bitmap(shot,w*2,h*2);
+                    var info=enlarged.LockBits(new Rectangle(0,0,w*2,h*2),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+                    raw=new byte[info.Stride*h*2];
+                    try{Marshal.Copy(info.Scan0,raw,0,raw.Length);}finally{enlarged.UnlockBits(info);}
+                }
+                using var image=SoftwareBitmap.CreateCopyFromBuffer(raw.AsBuffer(),BitmapPixelFormat.Bgra8,w*factor,h*factor,BitmapAlphaMode.Ignore);
                 var all=(await engine.RecognizeAsync(image)).Lines.SelectMany(l=>l.Words)
-                    .Select(t=>new Reading(t.Text,t.BoundingRect.X+t.BoundingRect.Width/2,t.BoundingRect.Y+t.BoundingRect.Height/2)).ToArray();
+                    .Select(t=>new Reading(t.Text,(t.BoundingRect.X+t.BoundingRect.Width/2)/factor,(t.BoundingRect.Y+t.BoundingRect.Height/2)/factor)).ToArray();
                 return(gray,all);
             }
         }catch(COMException){}
@@ -147,15 +154,18 @@ partial class Dashboard{
         void Append(Pick p){
             var row=grid.Rows[grid.Rows.Add("",p.X<0?"Вручную":$"{p.X+1} × {p.Y+1}",p.Qty,"","Изменить","")];row.Tag=p;
         }
+        int[] alignedX=[],alignedY=[];
         preview.Paint+=(_,e)=>{
             float scale=Math.Min(preview.Width/(float)shot.Width,preview.Height/(float)shot.Height);
             float w=scale*shot.Width,h=scale*shot.Height,x=(preview.Width-w)/2,y=(preview.Height-h)/2;
             using var pen=new Pen(Color.FromArgb(145,255,255,255));
-            for(int j=0;j<=cols;j++)e.Graphics.DrawLine(pen,x+w*j/cols,y,x+w*j/cols,y+h);
-            for(int j=0;j<=rows;j++)e.Graphics.DrawLine(pen,x,y+h*j/rows,x+w,y+h*j/rows);
+            float X(int n)=>x+(alignedX.Length==cols+1?Math.Clamp(alignedX[n]*scale,0,w):w*n/cols);
+            float Y(int n)=>y+(alignedY.Length==rows+1?Math.Clamp(alignedY[n]*scale,0,h):h*n/rows);
+            for(int j=0;j<=cols;j++)e.Graphics.DrawLine(pen,X(j),y,X(j),y+h);
+            for(int j=0;j<=rows;j++)e.Graphics.DrawLine(pen,x,Y(j),x+w,Y(j));
             if(grid.CurrentRow?.Tag is Pick p&&p.X>=0){
                 using var focus=new Pen(Accent,3);
-                e.Graphics.DrawRectangle(focus,x+w*p.X/cols,y+h*p.Y/rows,w*p.W/cols,h*p.H/rows);
+                e.Graphics.DrawRectangle(focus,X(p.X),Y(p.Y),X(p.X+p.W)-X(p.X),Y(p.Y+p.H)-Y(p.Y));
             }
         };
         grid.SelectionChanged+=(_,_)=>preview.Invalidate();
@@ -183,6 +193,7 @@ partial class Dashboard{
             try{
                 var picks=await Task.Run(()=>vision.Match(gray,cols,rows,words));
                 if(f.IsDisposed)return;
+                alignedX=vision.Columns;alignedY=vision.Rows;
                 foreach(var pick in picks)Append(pick);
                 Calc();
             }catch(Exception ex){if(!f.IsDisposed)status.Text=ex.Message;}
