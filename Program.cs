@@ -26,7 +26,7 @@ partial class Dashboard:Form {
     readonly ListPane results=new();
     readonly Label state=new(),ocr=new(),sample=new(),details=new(),value=new(),market=new(),best=new(),seller=new(),count=new(),hint=new();
 
-    readonly NumericUpDown quantity=new();
+    readonly QuantityField quantity=new();
     readonly ActionButton update=new();
     readonly CancellationTokenSource lifetime=new();
     Release? availableRelease;
@@ -94,6 +94,17 @@ partial class Dashboard:Form {
                     window.DrawToBitmap(buffer,new Rectangle(Point.Empty,window.Size));
                     buffer.Save(file+".png",System.Drawing.Imaging.ImageFormat.Png);
                 }
+                var firstItem=(Item)results.SelectedItem!;
+                var wasSaved=prefs.Favorites.Contains(firstItem.Id);
+                if(!wasSaved)favorite.PerformClick();
+                stars.PerformClick();
+                if(!onlyStars||!results.Items.Contains(firstItem))throw new Exception("Favorites filter failed");
+                plus.PerformClick();
+                if(quantity.Value!=2)throw new Exception("Quantity step failed");
+                minus.PerformClick();
+                Snap(this,"favorites");
+                stars.PerformClick();
+                if(!wasSaved)favorite.PerformClick();
                 using(var tracker=Tracker()){
                     tracker.Show();
                     var table=tracker.Controls.OfType<DataGridView>().Single();
@@ -233,8 +244,8 @@ partial class Dashboard:Form {
         key.Text=Combo(binding).Length>8?Combo(binding):"Клавиша    "+Combo(binding);
         void PaintChoice(Button[] buttons,int selected){
             for(int i=0;i<buttons.Length;i++){
-                buttons[i].BackColor=i==selected?Selected:Ink;
-                buttons[i].ForeColor=i==selected?Accent:Muted;
+                buttons[i].BackColor=i==selected?White:Field;
+                buttons[i].ForeColor=i==selected?Ink:Muted;
                 ((ActionButton)buttons[i]).Active=i==selected;buttons[i].Invalidate();
             }
         }
@@ -278,10 +289,15 @@ partial class Dashboard:Form {
                 new[]{"Graphics card","Colt M4A1 5.56x45 assault rifle","Gas analyzer","Bolts","LEDX Skin Transilluminator","Salewa first aid kit"}
                 .Select(s=>catalog.Identify(s)).OfType<Item>().Concat(catalog.Items.Take(12)).Distinct().Take(10).ToArray():
                 catalog.Search(query.Text).ToArray();
+            if(onlyStars){
+                var term=Catalog.Key(query.Text);
+                rows=catalog.Items.Where(i=>prefs.Favorites.Contains(i.Id)&&(term.Length==0||i.Aliases.Any(a=>a.Contains(term))))
+                    .OrderBy(Title).ToArray();
+            }
             results.Items.AddRange(rows);
             if(rows.Length>0)results.SelectedIndex=Math.Max(0,Array.FindIndex(rows,i=>i.En==previous));
         }
-        count.Text=catalog==null?"ЗАГРУЗКА":string.IsNullOrWhiteSpace(query.Text)?"Предметы":$"Найдено    {results.Items.Count}";
+        count.Text=catalog==null?"Загрузка":onlyStars?$"Избранное   {results.Items.Count}":string.IsNullOrWhiteSpace(query.Text)?"Подборка":$"Найдено    {results.Items.Count}";
         results.EndUpdate();Display();
     }
     static string Stamp(Item i)=>i.Updated?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")??"нет даты";

@@ -3,9 +3,9 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 partial class Dashboard {
-    internal static readonly Color Ink=Hex(0x101316),Surface=Hex(0x1a1e23),Field=Hex(0x272d34),
-        Accent=Hex(0xffbf60),Muted=Hex(0xabb4be),White=Hex(0xf4f5f7),Mint=Hex(0x76e2bb),
-        Edge=Hex(0x32383f),Selected=Hex(0x393126),Gain=Hex(0x183932);
+    internal static readonly Color Ink=Hex(0x101111),Surface=Hex(0x1a1c1c),Field=Hex(0x282b2b),
+        Accent=Hex(0xffb566),Muted=Hex(0xb6b9b6),White=Hex(0xf6f3eb),Mint=Hex(0xa6e5bb),
+        Edge=Hex(0x373b39),Selected=Hex(0x392e22),Gain=Hex(0x20352b);
     static Color Hex(int rgb)=>Color.FromArgb(unchecked((int)0xff000000)|rgb);
     internal static void Box(Graphics g,RectangleF r,Color fill,int radius=9,Color? stroke=null){
         if(r.Width<2||r.Height<2)return;
@@ -36,19 +36,22 @@ partial class Dashboard {
                     g.DrawLine(p,-8,h,v-2,h);g.DrawEllipse(p,v-2,h-2,4,4);g.DrawLine(p,v+2,h,8,h);}
                 break;
             case "cross":g.DrawLine(p,-5,-5,5,5);g.DrawLine(p,5,-5,-5,5);break;
-            case "logo":
-                using(var brush=new SolidBrush(color))
-                for(int n=0;n<2;n++){
-                    float a=n*15-8;
-                    g.FillPolygon(brush,new PointF[]{new(a-1,-12),new(a+6,-12),new(a+4,-3),new(a+9,-3),new(a+8,3),new(a+3,3),new(a+1,12),new(a-6,12),new(a-4,3),new(a-9,3),new(a-8,-3),new(a-3,-3)});
-                }break;
+            case "star":case "saved":
+                var points=Enumerable.Range(0,10).Select(k=>{
+                    double a=Math.PI*k/5-Math.PI/2,r=k%2==0?10:4.7;
+                    return new PointF((float)(Math.Cos(a)*r),(float)(Math.Sin(a)*r));
+                }).ToArray();
+                if(icon=="saved"){using var brush=new SolidBrush(color);g.FillPolygon(brush,points);}
+                g.DrawPolygon(p,points);break;
+            case "plus":g.DrawLine(p,0,-6,0,6);goto case "minus";
+            case "minus":g.DrawLine(p,-6,0,6,0);break;
         }
         g.Restore(state);
     }
     internal class ActionButton:Button{
         public string Symbol="";
         public Color Canvas=Ink;
-        public bool Active;
+        public bool Active,Tab;
         bool hover;
         public ActionButton(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
         protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
@@ -56,9 +59,10 @@ partial class Dashboard {
         protected override void OnPaint(PaintEventArgs e){
             var g=e.Graphics;g.Clear(Canvas);g.SmoothingMode=SmoothingMode.AntiAlias;
             float s=DeviceDpi/96f;
-            var bg=hover&&Enabled?ControlPaint.Light(BackColor,.10f):BackColor;
+            var bg=hover&&Enabled?ControlPaint.Light(BackColor,.045f):BackColor;
             var fg=Enabled?ForeColor:Muted;
-            Box(g,new RectangleF(1,1,Width-2,Height-2),bg,(int)(8*s),Focused&&ShowFocusCues?White:Active?Accent:null);
+            Box(g,new RectangleF(1,1,Width-2,Height-2),bg,(int)(5*s),Focused&&ShowFocusCues?White:null);
+            if(Tab&&Active){using var bar=new SolidBrush(Accent);g.FillRectangle(bar,8*s,Height-3*s,Width-16*s,3*s);}
             var rect=ClientRectangle;
             if(Symbol!=""){
                 int icon=Text.Length==0?Width/2:(int)(s*21);

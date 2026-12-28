@@ -6,6 +6,7 @@ record Guide(Goal[] Goals,Dictionary<string,string> Doors){
         typeof(Guide).Assembly.GetManifestResourceStream("Goals.json")!)!;
 }
 class Preferences{
+    public HashSet<string> Favorites{get;set;}=new();
     public int[] Thresholds{get;set;}=[10000,25000,50000,100000];
     public int[] Colors{get;set;}=[0xf2f5f5,0x90ee90,0x87cefa,0xdda0dd,0xf7c367];
     public int Discount{get;set;}
