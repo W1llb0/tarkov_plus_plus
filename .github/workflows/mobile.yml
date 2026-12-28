@@ -2,7 +2,7 @@ name: Mobile market
 on:
   push:
     branches: [main]
-    paths: ['mini/**', 'tools/market.mjs', '.github/workflows/mobile.yml']
+    paths: ['mini/**', 'tools/market.mjs', 'tools/dossiers.mjs', 'Goals.json', '.github/workflows/mobile.yml']
   workflow_dispatch:
   schedule:
     - cron: '17 3,15 * * *'

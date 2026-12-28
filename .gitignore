@@ -3,3 +3,6 @@ obj/
 dist/
 .DS_Store
 *.user
+
+.tgcloud/
+node_modules/

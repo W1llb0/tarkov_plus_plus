@@ -1,3 +1,4 @@
+import {dossiers,stats} from './dossiers.mjs'
 import {readFile,mkdir,cp,writeFile} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
 const out='dist/mobile'
@@ -16,7 +17,7 @@ for(const mode of ['regular','pve','pvp-season']){
    const offers=i.sellToTrader.filter(o=>o.priceRUB>0).sort((a,b)=>b.priceRUB-a.priceRUB).map(o=>[names[o.trader]||'Торговец',o.priceRUB])
    const p=i.properties
    const ammo=p?.propertiesType==='ItemPropertiesAmmo'?[p.damage,p.penetrationPower,p.armorDamage,p.initialSpeed,p.projectileCount]:undefined
-   rows.push({ammo,uses:p?.uses,id:i.id,name,aliases:[en[i.name],en[i.shortName],ru[i.shortName]].filter(Boolean).join(' '),cat:ru[cat?.name]||en[cat?.name]||'Прочее',types:i.types,w:i.width,h:i.height,offers})
+   rows.push({ammo,stats:stats(p),weight:i.weight,uses:p?.propertiesType==='ItemPropertiesKey'?p.uses:undefined,id:i.id,name,aliases:[en[i.name],en[i.shortName],ru[i.shortName]].filter(Boolean).join(' '),cat:ru[cat?.name]||en[cat?.name]||'Прочее',types:i.types,w:i.width,h:i.height,offers})
  }
  if(rows.length<1000||!prices)throw Error('Incomplete catalog')
  await writeFile(out+'/'+mode+'.json',JSON.stringify({rows,prices}))
@@ -26,6 +27,6 @@ for(const mode of ['regular','pve','pvp-season']){
    station:(loc[stations[c.station]?.name]||stations[c.station]?.normalizedName||'Убежище')+' · ур. '+c.level,
    parts:c.requiredItems.map(r=>[r.item,r.count,!!r.attributes?.tool])
  }))
- await writeFile(out+'/'+mode+'-wiki.json',JSON.stringify({...guide[mode],crafts}))
+ await writeFile(out+'/'+mode+'-wiki.json',JSON.stringify({...guide[mode],crafts,...dossiers(read,stations,loc,names)}))
  console.log(mode,rows.length,Object.keys(prices).length)
 }

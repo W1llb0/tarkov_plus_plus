@@ -17,7 +17,6 @@ function save(k,v){try{localStorage.setItem('tpp-'+k,JSON.stringify(v))}catch{$(
 const tabs=['Барахолка','Избранное','Справочник']
 const groups=['Все','Бартер','Оружие','Патроны','Ключи','Медицина','Экипировка','Моды','Провизия','Контейнеры']
 const tags=['','barter','gun','ammo','keys','meds','wearable','mods','provisions','container']
-const guides=['Патроны','Ключи','Крафты','Убежище','Задания','Каппа']
 let mode=read('mode','regular'),tab=0,filter=0,sort=0,limit=35,epoch=0,detail=0,loading=false
 let rows=[],items=new Map(),prices={},favorites=new Set(),wiki,controller,results=[]
 const eur=()=>mode==='pvp-season'
@@ -35,10 +34,12 @@ function age(stamp){
 }
 function mark(i){const on=favorites.has(i.id);return '<button class="mark '+(on?'on':'')+'" data-star="'+i.id+'" aria-label="Избранное" aria-pressed="'+on+'">'+icon('star',on)+'</button>'}
 function row(i){
- const p=price(i),a=tab===2&&filter===0&&i.ammo
- const note=a?'Урон '+i.ammo[0]+' · Скорость '+i.ammo[3]+' м/с':tab===2&&filter===1?wiki?.Doors[i.id]||'Ключ':i.cat
+ const p=price(i),a=tab===2&&filter===3&&i.ammo
+ const note=a?'Урон '+i.ammo[0]+' · Скорость '+i.ammo[3]+' м/с':tab===2&&filter===5?wiki?.Doors[i.id]||'Ключ':i.cat
  const value=a?i.ammo[1]:p?money(p):i.types.includes('noFlea')?'Запрет':'—'
- return '<div class="row"><button class="item" data-id="'+i.id+'">'+image(i)+'<span><span class="name">'+esc(i.name)+'</span><small>'+esc(note)+'</small></span><span class="amount"><b>'+value+'</b><small>'+(a?'Пробитие':p?age(quote(i).lastScan):'Нет цены')+'</small></span></button>'+mark(i)+'</div>'
+ const change=quote(i)?.changeLast48hPercent
+ const trend=tab!==2&&p&&Number.isFinite(change)&&change!==0?'<em class="'+(change<0?'minus':'plus')+'">'+(change>0?'↗ ':'↘ ')+Math.abs(change).toFixed(1)+'% · 48ч</em>':''
+ return '<div class="row"><button class="item" data-id="'+i.id+'">'+image(i)+'<span><span class="name">'+esc(i.name)+'</span><small>'+esc(note)+'</small></span><span class="amount"><b>'+value+'</b>'+trend+'<small>'+(a?'Пробитие':p?age(quote(i).lastScan):'Нет цены')+'</small></span></button>'+mark(i)+'</div>'
 }
 function part(id,count,tool=false){
  const i=items.get(id)
@@ -47,46 +48,39 @@ function part(id,count,tool=false){
 function requirements(g){
  return (g.Fir?'<small>Найти в рейде</small>':'')+g.Ids.map(id=>part(id,g.Count)).join('<small>или</small>')
 }
-function guideRows(q){
- if(!wiki)return []
- if(filter===2)return wiki.crafts.filter(c=>items.has(c.product)&&(!q||key(c.station).includes(q)||[c.product,...c.parts.map(r=>r[0])].some(id=>items.get(id)?.search.includes(q)))).map(c=>()=>{
-  const i=items.get(c.product)
-  return '<details><summary>'+esc(i.name)+' × '+c.count+'<small>'+esc(c.station)+' · '+Math.ceil(c.duration/60)+' мин</small></summary>'+part(i.id,c.count)+'<h3>Компоненты</h3>'+c.parts.map(r=>part(...r)).join('')+'</details>'
- })
- const grouped=new Map()
- for(const g of wiki.Goals.filter(g=>g.Kind===guides[filter])){
-  if(!grouped.has(g.Target))grouped.set(g.Target,[])
-  grouped.get(g.Target).push(g)
- }
- return [...grouped].filter(([n,gs])=>!q||key(n).includes(q)||gs.some(g=>g.Ids.some(id=>items.get(id)?.search.includes(q))))
-  .map(([n,gs])=>()=>'<details><summary>'+esc(n)+'<small>Требований · '+gs.length+'</small></summary>'+gs.map(requirements).join('')+'</details>')
-}
 function controls(){
- $('#title').textContent=tabs[tab]
+ renderCloud();backState()
+ const inside=tab===2&&filter>=0
+ document.body.dataset.view=inside?'chapter':tab===2?'index':'market'
+ $('#back').hidden=!inside
+ $('#issue').textContent=inside?'':tab===2?'12 РАЗДЕЛОВ':tab===1?'ЛИЧНАЯ ПОДБОРКА':'ТОРГОВЫЙ ТЕРМИНАЛ'
+ $('#title').textContent=inside?atlas[filter]:tabs[tab]
  $('nav').innerHTML=tabs.map((t,j)=>'<button data-tab="'+j+'" class="'+(j===tab?'active':'')+'">'+icon(['market','star','wiki'][j])+t+'</button>').join('')
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode))
- $('#filters').innerHTML=(tab===2?guides:groups).map((g,j)=>'<button data-filter="'+j+'" class="'+(j===filter?'active':'')+'">'+g+'</button>').join('')
+ $('#filters').innerHTML=(tab===2?[]:groups).map((g,j)=>'<button data-filter="'+j+'" class="'+(j===filter?'active':'')+'">'+g+'</button>').join('')
  const active=$('#filters .active')
- $('#filters').scrollLeft=Math.max(0,active.offsetLeft-48)
+ $('#filters').scrollLeft=active?Math.max(0,active.offsetLeft-48):0
  search.placeholder=tab===2?'Название или предмет':'Предмет, модель или калибр'
 }
 function render(){
- const q=key(search.value),book=tab===2, sections=book&&filter>=2
+ const q=key(search.value),book=tab===2, sections=book&&!categories[filter]
  if(!rows.length){summary.innerHTML='';list.innerHTML='<div class="empty">'+(loading?'Загружаем каталог…':'Каталог недоступен. Нажмите ↻ для повтора.')+'</div>';return}
+ if(book&&!wiki?.maps){summary.innerHTML='';list.innerHTML='<div class="empty">'+(loading?'Загружаем справочник…':'Данные недоступны. Нажмите ↻ для повтора.')+'</div>';return}
+ if(book&&filter===-1){summary.innerHTML='';list.innerHTML=directory();return}
  let sorts=['По умолчанию','Сначала дешевле','Сначала дороже','По названию','Цена за ячейку','Сначала свежие']
- if(book&&filter===0)sorts.push('Пробитие','Урон')
- if(sections)results=guideRows(q)
+ if(book&&filter===3)sorts.push('Пробитие','Урон')
+ if(sections)results=records(q)
  else{
   results=rows.filter(i=>{
    if(tab===1&&!favorites.has(i.id))return false
-   if(book?!(filter===0?i.ammo:i.types.includes('keys')):filter&&!i.types.includes(tags[filter]))return false
-   return !q||i.search.includes(q)||key(i.cat).includes(q)||(book&&filter===1&&key(wiki?.Doors[i.id]||'').includes(q))
+   if(book?!matches(i,filter):filter&&!i.types.includes(tags[filter]))return false
+   return !q||i.search.includes(q)||key(i.cat).includes(q)||(book&&filter===5&&key(wiki?.Doors[i.id]||'').includes(q))
   })
   const value=[null,i=>price(i)||Infinity,i=>-price(i),null,i=>-price(i)/(i.w*i.h),i=>-Date.parse(quote(i)?.lastScan||'1970-01-01'),i=>-i.ammo[1],i=>-i.ammo[0]][sort]
   results.sort((a,b)=>sort===3?a.name.localeCompare(b.name,'ru'):sort?value(a)-value(b):
    (q?Number(b.search.startsWith(q))-Number(a.search.startsWith(q)):0)||Number(!price(a))-Number(!price(b))||a.rank-b.rank)
  }
- summary.innerHTML='<span>Найдено · '+results.length+'</span>'+(sections?(filter===2?'<span>Рецепты</span>':'<span>Требования</span>'):'<select aria-label="Сортировка">'+sorts.map((s,j)=>'<option value="'+j+'" '+(sort===j?'selected':'')+'>'+s+'</option>').join('')+'</select>')
+ summary.innerHTML='<span>Найдено · '+results.length+'</span>'+(sections?'<span>'+atlas[filter]+'</span>':'<select aria-label="Сортировка">'+sorts.map((s,j)=>'<option value="'+j+'" '+(sort===j?'selected':'')+'>'+s+'</option>').join('')+'</select>')
  list.innerHTML=results.length?'':'<div class="empty">'+(tab===1&&!favorites.size?'Нажмите звезду рядом с предметом, чтобы сохранить его здесь.':sections&&!wiki?'Нет данных справочника':'Ничего не найдено. Измените запрос или категорию.')+'</div>'
  append(0)
 }
@@ -105,7 +99,7 @@ async function load(m){
  controller=new AbortController()
  const signal=controller.signal
  const changed=mode!==m||!rows.length
- mode=m;save('mode',m);favorites=new Set(read(m,[]))
+ mode=m;save('mode',m);favorites=new Set(read(favoriteKey(m),[]));$('#syncNote').textContent='';synchronize(m)
  if(changed){rows=[];items.clear();wiki=null;prices={}}
  loading=true;$('#refresh').disabled=true;$('#status').textContent=''
  controls();render()
@@ -171,7 +165,8 @@ function show(i){
  '<div class="hero">'+image(i,true)+'<div><h2>'+esc(i.name)+'</h2><small>'+i.w+' × '+i.h+' яч.</small></div></div>'+
  pair('Барахолка',i.types.includes('noFlea')?'Запрещено':p?money(p):'Нет цены')+
  (p?'<small>'+age(q.lastScan)+' · предложений '+(q.lastOfferCount??'—')+'</small>'+pair('Средняя за сутки',money(q.avg24hPrice))+pair('За ячейку',money(p/(i.w*i.h))):'')+
- (a?'<h3>Баллистика</h3>'+pair('Урон',a[0]+(a[4]>1?' × '+a[4]:''))+pair('Пробитие',a[1])+pair('Урон броне',a[2]+'%')+pair('Скорость',a[3]+' м/с'):'')+
+ (a?'<h3>Баллистика</h3>'+meter('Урон'+(a[4]>1?' × '+a[4]:''),a[0],200)+meter('Пробитие',a[1],100)+meter('Урон броне, %',a[2],100)+pair('Скорость',a[3]+' м/с'):'')+
+ section('Характеристики',(i.stats||[]).map(([k,v])=>pair(k,v)).join('')+(i.weight?pair('Вес',i.weight+' кг'):''))+
  (i.uses?pair('Ресурс ключа',i.uses):'')+(wiki?.Doors[i.id]?'<p>'+esc(wiki.Doors[i.id])+'</p>':'')+
  (i.types.includes('noFlea')?'':'<h3>История минимума</h3><div id="chart">Загрузка…</div><h3>Предложения · снимок</h3><div id="levels">Загрузка…</div>')+
  (i.offers.length?'<h3>Продажа торговцам · эквивалент</h3>'+i.offers.map(([n,v])=>pair(n,rub(v))).join(''):'')+
@@ -190,22 +185,32 @@ function show(i){
   if($('#qty')){$('#qty').oninput=()=>calculate(s.value.supplyPressure);calculate(s.value.supplyPressure)}
  })
 }
-dialog.onclose=()=>{detail++;requests?.abort();if(tg?.isVersionAtLeast('6.1'))tg.BackButton.hide()}
+function backState(){
+ if(tg?.isVersionAtLeast('6.1')){
+  if(dialog.open||tab===2&&filter>=0)tg.BackButton.show()
+  else tg.BackButton.hide()
+ }
+}
+dialog.onclose=()=>{detail++;requests?.abort();backState()}
 function reset(){limit=35;sort=0;search.value='';controls();render();window.scrollTo(0,0)}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button')
  if(!b)return
  const d=b.dataset
  if(d.mode&&d.mode!==mode){load(d.mode);reset()}
- if(d.tab!==undefined){tab=+d.tab;filter=0;reset()}
+ if(d.tab!==undefined){tab=+d.tab;filter=tab===2?-1:0;reset()}
  if(d.filter!==undefined){filter=+d.filter;sort=0;limit=35;controls();render()}
+ if(d.guide!==undefined||b.id==='back'){filter=b.id==='back'?-1:+d.guide;reset()}
+ if(d.boss){filter=1;reset();search.value=wiki.bosses.find(x=>x.id===d.boss).name;render();list.querySelector('details').open=true}
+ if(d.map){if(tg?.initData)tg.openLink(d.map);else window.open(d.map,'_blank','noopener')}
  if(d.id)show(items.get(d.id))
  if(d.star){
   if(favorites.has(d.star))favorites.delete(d.star);else favorites.add(d.star)
-  save(mode,[...favorites])
+  remember(d.star)
   document.querySelectorAll('[data-star="'+d.star+'"]').forEach(x=>x.outerHTML=mark(items.get(d.star)))
   if(tab===1)render()
  }
+ if(b.id==='cloud')switchCloud()
  if(b.id==='more'){const start=limit;limit+=35;append(start)}
  if(b.id==='refresh')load(mode)
  if(b.id==='close')dialog.close()
@@ -215,6 +220,7 @@ summary.onchange=e=>{sort=+e.target.value;limit=35;render()}
 $('#glass').innerHTML=icon('glass');$('#refresh').innerHTML=icon('refresh')
 if(tg){
  tg.ready();tg.expand()
- if(tg.isVersionAtLeast('6.1'))tg.BackButton.onClick(()=>dialog.close())
+ if(tg.isVersionAtLeast('6.1'))tg.BackButton.onClick(()=>{if(dialog.open)dialog.close();else if(tab===2&&filter>=0){filter=-1;reset()}})
 }
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)synchronize(mode)})
 load(Object.hasOwn(modes,mode)?mode:'regular')
