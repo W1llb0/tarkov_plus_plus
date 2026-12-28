@@ -26,7 +26,7 @@ const rub=n=>money(n,'₽')
 const quote=i=>prices[i.id]?.[currency()]
 const price=i=>i.types.includes('noFlea')?0:quote(i)?.lastLowPrice||0
 document.addEventListener('error',e=>{const el=e.target
- if(!(el instanceof HTMLImageElement))return
+ if(!(el instanceof HTMLImageElement)||el.closest('.viewer'))return
  if(el.src.endsWith('-icon.webp'))el.src=el.src.replace('-icon.webp','-image.webp')
  else if(!el.src.endsWith('avatar.jpg'))el.src='avatar.jpg'
  else el.style.visibility='hidden'},true)
@@ -206,7 +206,7 @@ document.addEventListener('click',e=>{
  if(d.filter!==undefined){filter=+d.filter;sort=0;limit=35;controls();render()}
  if(d.guide!==undefined||b.id==='back'){filter=b.id==='back'?-1:+d.guide;reset()}
  if(d.boss){filter=1;reset();search.value=wiki.bosses.find(x=>x.id===d.boss).name;render();list.querySelector('details').open=true}
- if(d.map){if(tg?.initData&&tg.isVersionAtLeast('6.1'))tg.openLink(d.map);else window.open(d.map,'_blank','noopener')}
+ if(d.map)openMap(d.map,d.place)
  if(d.id)show(items.get(d.id))
  if(d.star){
   if(favorites.has(d.star))favorites.delete(d.star);else favorites.add(d.star)

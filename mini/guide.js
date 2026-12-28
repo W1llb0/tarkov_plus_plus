@@ -20,8 +20,7 @@ function entry(name,caption,img,content){
 function related(ids){return ids.filter(id=>items.has(id)).map(id=>part(id,1)).join('')}
 function mapEntry(m){
  const base=({'night-factory':'factory','the-lab':'labs','streets-of-tarkov':'streets','the-labyrinth':'labyrinth','ground-zero-21':'ground-zero','ground-zero-tutorial':'ground-zero','the-lab-dark':'labs'})[m.slug]||m.slug
- const url='https://tarkov.dev/maps/'+encodeURIComponent(base)+'-2d.jpg'
- const map=base==='end-of-the-line'?'':'<details class="map"><summary data-preview="'+url+'">Карта локации · загрузить JPG</summary><button data-map="'+url+'">Открыть в полном размере ↗</button></details>'
+ const map=base==='end-of-the-line'?'':'<button class="map" data-map="'+esc(base)+'" data-place="'+esc(m.name)+'">Открыть карту  ⤢</button>'
  const enemies=wiki.bosses.filter(b=>m.bosses.includes(b.id))
  const faces=enemies.map(b=>'<button class="face" data-boss="'+esc(b.id)+'">'+photo(b.img)+esc(b.name)+'</button>').join('')
  return entry(m.name,[m.minutes&&m.minutes+' мин',m.players&&m.players+' игроков','Выходы · '+m.exits.length].filter(Boolean).join('   /   '),enemies[0]?.img||'field.jpg',
@@ -48,12 +47,3 @@ function records(q){
  if(filter===8)return wiki.crafts.filter(c=>items.has(c.product)&&(contains(c.station)||needed(c.product)||c.parts.some(r=>needed(r[0])))).map(c=>()=>entry(items.get(c.product).name+' × '+c.count,c.station+' · '+Math.ceil(c.duration/60)+' мин',art(c.product),part(c.product,c.count)+section('Компоненты',c.parts.map(r=>part(...r)).join(''))))
  return wiki.Goals.filter(g=>g.Kind==='Каппа'&&g.Ids.some(needed)).map(g=>()=>requirements(g))
 }
-document.addEventListener('toggle',event=>{
- const d=event.target
- if(d.open&&d.matches?.('.map')&&!d.querySelector('img')){
-  const img=new Image()
-  img.alt='Карта локации'
-  img.src=d.querySelector('summary').dataset.preview
-  d.querySelector('button').prepend(img)
- }
-},true)

@@ -158,3 +158,15 @@ body:not([data-view=chapter]) #refresh{top:auto;bottom:15px}
 @keyframes revealMarket{0%,68%{opacity:1}100%{opacity:0;visibility:hidden}}
 @keyframes escapeIntro{100%{visibility:hidden}}
 @media(prefers-reduced-motion:reduce){#intro{display:none}}
+dialog.viewer[open]{inset:0;margin:0;width:100%;height:100%;max-height:100%;border:0;border-radius:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;background:#111212}
+.viewer .top,.zoom{display:flex;align-items:center;padding:6px 12px;gap:6px;background:#1a1b1a}
+.viewer h2{flex:1;color:#faf2e2;line-height:1.1;font-size:20px}
+.viewer button{height:44px;min-width:44px;padding:0 10px;font:16px Os;border-radius:4px;background:#303231;color:#e0e0db}
+.viewer [aria-pressed=true]{color:#111;background:var(--a)}
+.viewer button:disabled{opacity:.45}
+.viewport{position:relative;touch-action:none;overflow:hidden;cursor:grab;display:grid;place-items:center}
+.viewport:active{cursor:grabbing}
+.viewport img{position:absolute;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none;transform-origin:center}
+.viewport span{text-align:center}.viewport button{margin-top:12px}
+.zoom{justify-content:center;gap:12px}.zoom output{text-align:center;min-width:60px;font:17px Os}
+.zoom button:last-child{margin-left:10px;padding:0 18px}
