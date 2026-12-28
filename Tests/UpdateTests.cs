@@ -35,6 +35,13 @@ static class UpdateTests{
         Process? next=null;
         try{
             if(!old.WaitForInputIdle(45000))throw new Exception("startup");
+            await Task.Delay(6000);
+            old.Refresh();
+            var cpu=old.TotalProcessorTime;
+            var timer=Stopwatch.StartNew();
+            await Task.Delay(10000);
+            old.Refresh();
+            Console.WriteLine($"Idle sample: working set {old.WorkingSet64/1048576} MiB, private {old.PrivateMemorySize64/1048576} MiB, CPU {(old.TotalProcessorTime-cpu).TotalSeconds/timer.Elapsed.TotalSeconds/Environment.ProcessorCount:P2}, cores {Environment.ProcessorCount}");
             var bytes=File.ReadAllBytes(path);
             var staged=await Fixture(bytes).Stage(new MemoryStream(bytes),path,null,default);
             Release.Install(path,staged,exe=>next=Process.Start(new ProcessStartInfo(exe,"--updated"){UseShellExecute=false}));

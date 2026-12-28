@@ -145,6 +145,7 @@ partial class Dashboard:Form {
         if(!update.Enabled)return;
         update.Enabled=false;
         string? staged=null;
+        string phase="Проверка версии";
         try{
             if(availableRelease==null){
                 update.Text=$"v{Release.Current}    ·    Проверяем версию…";
@@ -158,18 +159,37 @@ partial class Dashboard:Form {
                 update.Text=$"v{Release.Current}    →    Обновить до {availableRelease.Version}";
                 return;
             }
+            phase="Загрузка файла";
             update.Text="Загрузка обновления…";
             staged=await availableRelease.Download(new Progress<int>(p=>{
                 if(!IsDisposed&&!update.Enabled)update.Text=$"Загрузка обновления    {p}%";
             }),lifetime.Token);
             if(IsDisposed)return;
+            phase="Замена и запуск EXE";
+            update.Text="Установка…";
             Release.Restart(staged);
             staged=null;
             Close();
         }catch(Exception e){
             if(IsDisposed)return;
             update.Text=availableRelease==null?$"v{Release.Current}   ·   Повторить проверку":"Повторить обновление";
-            if(!startup)MessageBox.Show(this,e.Message+"\nПроверьте доступ к GitHub и права записи в папку приложения.","Обновление Tarkov++",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            if(!startup){
+                string hint=e switch{
+                    UnauthorizedAccessException=>"Перенесите EXE в личную папку, например «Загрузки», и запустите оттуда.",
+                    OperationCanceledException=>"Истекло время ожидания. Повторите загрузку.",
+                    HttpRequestException=>"Не удалось получить файл с GitHub.",
+                    InvalidDataException=>"Файл не прошёл проверку. Установка отменена.",
+                    IOException=>"Проверьте свободное место и доступность файла в папке приложения.",
+                    _=>"Не удалось завершить операцию."
+                };
+                var msg=phase+"\n"+hint+"\n\n"+e.Message;
+                if(availableRelease==null)MessageBox.Show(this,msg,"Обновление Tarkov++");
+                else if(MessageBox.Show(this,msg+"\n\nОткрыть прямую ссылку на EXE в браузере?",
+                    "Обновление Tarkov++",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)==DialogResult.Yes){
+                    try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(availableRelease.Url){UseShellExecute=true});}
+                    catch(Exception ex){MessageBox.Show(this,ex.Message+"\n"+availableRelease.Url);}
+                }
+            }
         }finally{
             if(staged!=null)try{File.Delete(staged);}catch(IOException){}
             if(!IsDisposed)update.Enabled=true;

@@ -1,5 +1,17 @@
 using System.Text.Json;
 await UpdateTests.Verify();
+if(args[0]=="--download"){
+    using var client=new HttpClient();
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("TarkovPlus-test");
+    var json=await client.GetByteArrayAsync($"https://api.github.com/repos/{Release.Repo}/releases/latest");
+    using var doc=JsonDocument.Parse(json);
+    var release=Release.Parse(doc.RootElement,new Version(0,0,0))!;
+    if(release.AssetId<=0)throw new Exception("missing asset ID");
+    var file=await release.Download(null,default,Path.Combine(Path.GetTempPath(),"Тест обновления.exe"));
+    Console.WriteLine($"Verified real download {release.Version}, {new FileInfo(file).Length} bytes");
+    File.Delete(file);
+    return;
+}
 if(args[0]=="--windows-update"){
     await UpdateTests.Windows();
     return;

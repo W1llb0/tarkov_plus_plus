@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-sealed record Release(Version Version,long Size,string Digest){
+sealed record Release(Version Version,long Size,string Digest,long AssetId=0){
     public const string Repo="W1llb0/tarkov_plus_plus";
     public static readonly Version Current=Version.Parse(typeof(Release).Assembly.GetName().Version!.ToString(3));
-    static readonly HttpClient Http=new(){Timeout=TimeSpan.FromSeconds(25)};
+    static readonly HttpClient Http=new(){Timeout=TimeSpan.FromSeconds(90)};
     static Release(){Http.DefaultRequestHeaders.UserAgent.ParseAdd("TarkovPlus/"+Current);}
     public static Release? Parse(JsonElement data,Version current){
         var tag=data.GetProperty("tag_name").GetString();
@@ -19,20 +19,32 @@ sealed record Release(Version Version,long Size,string Digest){
         if(hash==null||!hash.StartsWith("sha256:",StringComparison.Ordinal)||hash.Length!=71||
            !hash[7..].All(Uri.IsHexDigit)||size is <=0 or > 200_000_000)
             throw new InvalidDataException("Не удалось проверить данные EXE.");
-        return new(v,size,hash[7..]);
+        return new(v,size,hash[7..],file.TryGetProperty("id",out var id)?id.GetInt64():0);
     }
     public static async Task<Release?> Latest(CancellationToken ct){
         using var data=JsonDocument.Parse(await Http.GetByteArrayAsync($"https://api.github.com/repos/{Repo}/releases/latest",ct));
         return Parse(data.RootElement,Current);
     }
-    public async Task<string> Download(IProgress<int> progress,CancellationToken cancel){
-        using var cts=CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        cts.CancelAfter(TimeSpan.FromMinutes(5));
-        var ct=cts.Token;
-        using var response=await Http.GetAsync($"https://github.com/{Repo}/releases/download/v{Version}/TarkovPlus.exe",HttpCompletionOption.ResponseHeadersRead,ct);
-        response.EnsureSuccessStatusCode();
-        await using var input=await response.Content.ReadAsStreamAsync(ct);
-        return await Stage(input,Environment.ProcessPath!,progress,ct);
+    public string Url=>$"https://github.com/{Repo}/releases/download/v{Version}/TarkovPlus.exe";
+    public async Task<string> Download(IProgress<int>? progress,CancellationToken cancel,string? target=null){
+        // Retry through GitHub's release asset endpoint if the browser URL fails.
+        for(int attempt=0;;attempt++){
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(TimeSpan.FromMinutes(5));
+            var ct=timeout.Token;
+            try{
+                using var req=new HttpRequestMessage(HttpMethod.Get,attempt==0?Url:
+                    $"https://api.github.com/repos/{Repo}/releases/assets/{AssetId}");
+                req.Headers.Accept.ParseAdd("application/octet-stream");
+                using var response=await Http.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,ct);
+                response.EnsureSuccessStatusCode();
+                await using var input=await response.Content.ReadAsStreamAsync(ct);
+                return await Stage(input,target??Environment.ProcessPath!,progress,ct);
+            }catch(Exception e) when(attempt==0&&AssetId>0&&!cancel.IsCancellationRequested&&
+                e is HttpRequestException or OperationCanceledException or InvalidDataException or HttpIOException){
+                progress?.Report(0);
+            }
+        }
     }
     internal async Task<string> Stage(Stream input,string exe,IProgress<int>? progress,CancellationToken ct){
         var temp=exe+"."+Guid.NewGuid().ToString("N")+".download";
@@ -61,7 +73,11 @@ sealed record Release(Version Version,long Size,string Digest){
         // Windows permits a running image to be renamed. Keep a versioned backup.
         var backup=exe+"."+Current+".bak";
         if(File.Exists(backup))backup+="."+Guid.NewGuid().ToString("N");
-        File.Move(exe,backup);
+        // Virus scanners may briefly lock a newly verified file on Windows.
+        for(int retry=0;;retry++){
+            try{File.Move(exe,backup);break;}
+            catch(IOException e) when((e.HResult&65535) is 32 or 33 && retry<5){Thread.Sleep(150);}
+        }
         try{
             File.Move(temp,exe);
             try{launch(exe);}
