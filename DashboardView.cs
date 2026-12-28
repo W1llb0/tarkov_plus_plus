@@ -17,8 +17,7 @@ partial class Dashboard{
     void LayoutMain(){
         ThemeWindow(this);
         InitExtras();
-        Add(new Label(),60,12,81,42,"TARKOV",15,true);
-        Add(new Label(),141,12,38,42,"++",15,true,Ink,Accent);
+        Add(new Label(),60,12,135,42,"TARKOV++",15,true);
         for(int i=0;i<3;i++){
             int index=i;
             int x=new[]{200,263,326}[i];
