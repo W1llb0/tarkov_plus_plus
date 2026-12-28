@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141615">
+<title>Tarkov++ • Барахолка</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+<script src="app.js" defer></script>
+<header><strong><svg width="35" height="24" viewBox="0 0 35 24" fill="currentColor"><path d="M10 1h5l-2 8h7l2-8h5l-2 8h9l-1 5h-9l-2 9h-5l2-9h-7l-2 9H5l2-9H0l1-5h7Z"/></svg>TARKOV<span>++</span></strong>
+<div id="modes"><button data-mode="regular">PvP</button><button data-mode="pve">PvE</button><button data-mode="pvp-season">Season</button></div></header>
+<main>
+<div class="title"><h1 id="title">Барахолка</h1><button id="refresh" aria-label="Обновить цены"></button></div>
+<div class="find"><span id="glass"></span><input id="query" type="search" autocomplete="off" placeholder="Поиск по названию" aria-label="Поиск"></div>
+<div id="filters"></div><div id="status" role="status"></div>
+<div id="summary"></div><div id="list"></div>
+<footer>Данные · <a href="https://tarkov.dev/api">Tarkov.dev</a> / <a href="https://api.tarkov-stammtisch.de/">TarkovStammtisch</a><br>Цены по последнему сканированию</footer>
+</main>
+<nav></nav>
+<dialog aria-label="Карточка предмета"></dialog>
+</html>

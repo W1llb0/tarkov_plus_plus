@@ -1,0 +1,25 @@
+name: Mobile market
+on:
+  push:
+    branches: [main]
+    paths: ['mini/**', 'tools/market.mjs', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3,15 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - run: node --check mini/app.js && node tools/market.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/mobile
+      - uses: actions/deploy-pages@v4
