@@ -7,6 +7,7 @@ sealed class Artwork:IDisposable{
     [DllImport("webp.dll",CallingConvention=CallingConvention.Cdecl)]static extern IntPtr WebPDecodeBGRAInto(byte[] bytes,nuint size,IntPtr output,nuint capacity,int stride);
     static readonly HttpClient http=new(){Timeout=TimeSpan.FromSeconds(9),MaxResponseContentBufferSize=3_000_000};
     readonly Dictionary<string,Bitmap> images=new();
+    readonly Queue<string> insertionOrder=new();
     readonly Dictionary<string,Task> loading=new();
     readonly Dictionary<string,DateTime> failures=new();
     readonly SemaphoreSlim slots=new(4);
@@ -41,7 +42,8 @@ sealed class Artwork:IDisposable{
             var bytes=await http.GetByteArrayAsync("https://assets.tarkov.dev/"+id+"-image.webp",stop.Token);
             var bmp=await Task.Run(()=>Decode(bytes),stop.Token);
             if(stop.IsCancellationRequested){bmp.Dispose();return;}
-            if(images.Count>=48){var first=images.First();images.Remove(first.Key);first.Value.Dispose();}
+            if(images.Count>=48&&images.Remove(insertionOrder.Dequeue(),out var first))first.Dispose();
+            insertionOrder.Enqueue(id);
             images[id]=bmp;
         }catch(Exception){failures[id]=DateTime.UtcNow.AddMinutes(2);}
         finally{loading.Remove(id);slots.Release();if(!stop.IsCancellationRequested)Changed?.Invoke();}

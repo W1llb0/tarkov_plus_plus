@@ -22,7 +22,7 @@ partial class Dashboard{
         grid.AllowUserToAddRows=grid.AllowUserToDeleteRows=grid.RowHeadersVisible=grid.EnableHeadersVisualStyles=false;
         grid.BackgroundColor=Surface;grid.BorderStyle=BorderStyle.None;grid.GridColor=Field;grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
         grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None;
-        grid.AlternatingRowsDefaultCellStyle.BackColor=Hex(0x1e2329);
+        grid.AlternatingRowsDefaultCellStyle.BackColor=Hex(0x202323);
         grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.MultiSelect=false;
         grid.DefaultCellStyle=new(){BackColor=Surface,ForeColor=White,SelectionBackColor=Selected,SelectionForeColor=White,Padding=new Padding(3)};
         grid.ColumnHeadersDefaultCellStyle=new(){BackColor=Field,ForeColor=Muted,Padding=new Padding(3)};
@@ -55,6 +55,26 @@ partial class Dashboard{
         Put(f,new Label(),18,110,924,34,"+ / −  запас для конкретной цели. Число можно ввести в «Есть». K — задание для Каппы. ◆ — найти в рейде.").ForeColor=Muted;
         var grid=Table(f,148,510,("Предмет",280),("Цель",242),("Нужно",78),("−",42),("Есть",80),("+",42),("Ещё",72),("Готово",74));
         grid.Columns[4].ReadOnly=false;
+        grid.Columns[0].DefaultCellStyle.Padding=new Padding(f.LogicalToDeviceUnits(46),0,3,0);
+        void RefreshGrid(){if(!grid.IsDisposed&&grid.Visible)grid.InvalidateColumn(0);}
+        artwork.Changed+=RefreshGrid;
+        f.Disposed+=(_,_)=>artwork.Changed-=RefreshGrid;
+        grid.CellPainting+=(_,e)=>{
+            if(e.ColumnIndex!=0||e.RowIndex<0||grid.Rows[e.RowIndex].Cells[0].Tag is not string id)return;
+            e.Paint(e.ClipBounds,DataGridViewPaintParts.All);
+            var box=e.CellBounds;
+            int side=f.LogicalToDeviceUnits(32);
+            var dest=new Rectangle(box.Left+f.LogicalToDeviceUnits(6),box.Top+(box.Height-side)/2,side,side);
+            if(artwork[id] is Bitmap photo){
+                float scale=side/(float)Math.Max(photo.Width,photo.Height);
+                int w=(int)(photo.Width*scale),h=(int)(photo.Height*scale);
+                e.Graphics!.DrawImage(photo,dest.Left+(side-w)/2,dest.Top+(side-h)/2,w,h);
+            }else{
+                Glyph(e.Graphics!,"stack",dest.Left+side/2,dest.Top+side/2,Muted);
+                _=artwork.Load(id);
+            }
+            e.Handled=true;
+        };
         var rows=Book.Goals.Select(g=>(g,items:g.Ids.Select(id=>data.ById.GetValueOrDefault(id)).OfType<Item>().ToArray()))
             .Where(x=>x.items.Length>0).OrderBy(x=>x.g.Kind).ThenBy(x=>x.g.Target).ThenBy(x=>x.items[0].Ru).ToArray();
         bool loading=false;
@@ -69,10 +89,10 @@ partial class Dashboard{
                 if(have==g.Count){done++;if(only.Checked)continue;}
                 var name=string.Join(" / ",items.Select(Title));
                 var row=grid.Rows[grid.Rows.Add(name,(g.Fir?"◆ ":"")+g.Target,g.Count,"−",have,"+",g.Count-have,"✓")];
-                row.Tag=g;row.Cells[0].ToolTipText=name;row.Cells[1].ToolTipText=g.Kind+" · "+g.Target;
+                row.Tag=g;row.Cells[0].Tag=items[0].Id;row.Cells[0].ToolTipText=name;row.Cells[1].ToolTipText=g.Kind+" · "+g.Target;
                 row.Cells[6].Style.ForeColor=have==g.Count?Mint:Accent;
             }
-            progress.Width=track.Width*done/Math.Max(total,1);summary.Text=$"Выполнено целей   {done} / {total}";loading=false;
+            progress.Width=track.Width*done/Math.Max(total,1);summary.Text=$"Собрано   {done} из {total}    ·    {done*100/Math.Max(total,1)}%";loading=false;
         }
         void Change(DataGridViewRow row,int n){
             var g=(Goal)row.Tag!;prefs.Set(g,n);SavePrefs();

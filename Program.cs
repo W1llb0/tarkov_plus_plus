@@ -109,6 +109,7 @@ partial class Dashboard:Form {
                     tracker.Show();
                     var table=tracker.Controls.OfType<DataGridView>().Single();
                     if(table.RowCount<400)throw new Exception("Tracker empty");
+                    await Task.WhenAll(table.Rows.Cast<DataGridViewRow>().Take(8).Select(r=>artwork.Load((string)r.Cells[0].Tag!)));
                     Snap(tracker,"goals");tracker.Close();
                 }
                 using(var input=new Bitmap(315,315)){

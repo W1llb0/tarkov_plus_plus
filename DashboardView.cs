@@ -12,13 +12,13 @@ partial class Dashboard{
     readonly Label extra=new();
     readonly Font priceFont=new("Segoe UI",10,FontStyle.Bold),secondaryFont=new("Segoe UI",9),goalFont=new("Segoe UI",10);
     int tab;
-    const int Row=66;
+    const int Row=64;
     bool resetTab;
     void LayoutMain(){
         ThemeWindow(this);
         InitExtras();
-        Add(new Label(),60,12,95,42,"TARKOV",15,true);
-        Add(new Label(),151,12,38,42,"++",15,true,Ink,Accent);
+        Add(new Label(),60,12,81,42,"TARKOV",15,true);
+        Add(new Label(),141,12,38,42,"++",15,true,Ink,Accent);
         for(int i=0;i<3;i++){
             int index=i;
             int x=new[]{200,263,326}[i];
@@ -43,9 +43,9 @@ partial class Dashboard{
         query.PlaceholderText="Предмет или модель";query.AccessibleName="Поиск по названию";
         Add(clear,260,192,34,34,"",10,false,Field,Muted).Click+=(_,_)=>{query.Clear();query.Focus();};
         clear.AccessibleName="Очистить поиск";clear.Visible=false;
-        Add(count,27,232,189,25,"",9,true,Surface,Muted);
-        Add(new Label(),226,232,111,25,"За ячейку",9,false,Surface,Muted).TextAlign=ContentAlignment.MiddleRight;
-        Add(results,20,250,328,Row*5,"",10,false,Surface);
+        Add(count,27,230,189,25,"",9,true,Surface,Muted);
+        Add(new Label(),226,230,111,25,"За ячейку",9,false,Surface,Muted).TextAlign=ContentAlignment.MiddleRight;
+        Add(results,20,257,328,Row*5,"",10,false,Surface);
         results.DrawMode=DrawMode.OwnerDrawFixed;results.ItemHeight=Row;results.DrawItem+=DrawRow;
         results.IntegralHeight=false;results.BorderStyle=BorderStyle.None;results.AccessibleName="Предметы";
         Add(empty,36,300,296,100,"",11,false,Surface,Muted).TextAlign=ContentAlignment.MiddleCenter;

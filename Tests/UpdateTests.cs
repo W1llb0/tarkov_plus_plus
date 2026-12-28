@@ -58,7 +58,12 @@ static class UpdateTests{
             throw new Exception("window missing");
         }finally{
             foreach(var p in new[]{old,next})if(p!=null&&!p.HasExited){p.Kill();p.WaitForExit();}
-            next?.Dispose();root.Delete(true);
+            next?.Dispose();
+            // The Windows runner may briefly hold the executable after process exit.
+            for(int retry=0;;retry++){
+                try{root.Delete(true);break;}
+                catch(IOException ex) when((ex.HResult&65535)==32&&retry<12){await Task.Delay(250);}
+            }
         }
     }
 }
