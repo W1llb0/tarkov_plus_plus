@@ -1,3 +1,4 @@
+import {buildIndex} from "./bot-index.mjs"
 import {dossiers,stats} from './dossiers.mjs'
 import {readFile,mkdir,cp,writeFile} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
@@ -21,6 +22,7 @@ for(const mode of ['regular','pve','pvp-season']){
  }
  if(rows.length<1000||!prices)throw Error('Incomplete catalog')
  await writeFile(out+'/'+mode+'.json',JSON.stringify({rows,prices}))
+ await writeFile(out+'/'+mode+'.txt',buildIndex({rows,prices},mode))
  const stations=read('hideout'),loc=read('hideout_ru')
  const crafts=read('crafts').filter(c=>c.productItem?.item).map(c=>({
    product:c.productItem.item,count:c.productItem.count,duration:c.duration,

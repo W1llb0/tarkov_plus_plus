@@ -10,6 +10,8 @@
 <script src="sync.js" defer></script>
 <script src="viewer.js" defer></script>
 <script src="guide.js" defer></script>
+<link rel="stylesheet" href="raid.css">
+<script src="raid.js" defer></script>
 <script src="app.js" defer></script>
 <div id="intro" aria-hidden="true"><img src="avatar.jpg" alt="" fetchpriority="high"></div>
 <script>
@@ -35,7 +37,7 @@
 <main>
 <div class="title"><div><button id="back" hidden>← Справочник</button><small id="issue"></small><h1 id="title">Барахолка</h1></div><button id="refresh" aria-label="Обновить цены"></button></div>
 <div class="find"><span id="glass"></span><input id="query" type="search" autocomplete="off" placeholder="Поиск по названию" aria-label="Поиск"></div>
-<div id="filters"></div><div id="status" role="status"></div>
+<div id="pulse"></div><div id="filters"></div><div id="status" role="status"></div>
 <button id="cloud" hidden></button><small id="syncNote"></small><div id="summary"></div><div id="list"></div>
 <footer>Данные · <a href="https://tarkov.dev/api">Tarkov.dev</a> / <a href="https://api.tarkov-stammtisch.de/">TarkovStammtisch</a><br>Цены по последнему сканированию</footer>
 </main>

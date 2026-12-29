@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s), tg=window.Telegram?.WebApp
 const dialog=$('dialog'), search=$('#query'), list=$('#list'), summary=$('#summary')
 const modes={regular:'PvP',pve:'PvE','pvp-season':'Season'}
-const paths={
+const paths={raid:'M12 2v5m0 10v5M2 12h5m10 0h5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M11 12h2',
  star:'M12 2l3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4L7 14.4l-5-5 7-1Z',
  refresh:'M21 5v6h-6 M21 11a9 9 0 1 0-2 7',
  market:'M3 9h18l-2-6H5L3 9Zm1 1v11h16V10M9 21v-7h6v7M9 4 8 9m7-5 1 5',
@@ -13,8 +13,8 @@ function icon(k,fill=false){return '<svg width="21" height="21" viewBox="0 0 24 
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const key=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]/g,'')
 function read(k,d){try{return JSON.parse(localStorage.getItem('tpp-'+k))??d}catch{return d}}
-function save(k,v){try{localStorage.setItem('tpp-'+k,JSON.stringify(v))}catch{$('#status').textContent='Хранилище недоступно. Избранное сохранится только до закрытия.'}}
-const tabs=['Барахолка','Избранное','Справочник']
+function save(k,v){try{localStorage.setItem('tpp-'+k,JSON.stringify(v))}catch{$('#status').textContent='Хранилище недоступно. Изменения могут потеряться после закрытия.'}}
+const tabs=['Барахолка','Избранное','Справочник','План рейда']
 const groups=['Все','Бартер','Оружие','Патроны','Ключи','Медицина','Экипировка','Моды','Провизия','Контейнеры']
 const tags=['','barter','gun','ammo','keys','meds','wearable','mods','provisions','container']
 let mode=read('mode','regular'),tab=0,filter=0,sort=0,limit=35,epoch=0,detail=0,loading=false
@@ -55,21 +55,23 @@ function requirements(g){
 function controls(){
  renderCloud();backState()
  const inside=tab===2&&filter>=0
- document.body.dataset.view=inside?'chapter':tab===2?'index':'market'
+ document.body.dataset.view=tab===3?"raid":inside?'chapter':tab===2?'index':'market'
  $('#back').hidden=!inside
- $('#issue').textContent=inside?'':tab===2?'12 РАЗДЕЛОВ':tab===1?'ЛИЧНАЯ ПОДБОРКА':'ТОРГОВЫЙ ТЕРМИНАЛ'
+ $('#issue').textContent=tab===3?'ПОДГОТОВКА  /  '+modes[mode]:inside?'':tab===2?'12 РАЗДЕЛОВ':tab===1?'ЛИЧНАЯ ПОДБОРКА':'ТОРГОВЫЙ ТЕРМИНАЛ'
  $('#title').textContent=inside?atlas[filter]:tabs[tab]
- $('nav').innerHTML=tabs.map((t,j)=>'<button data-tab="'+j+'" class="'+(j===tab?'active':'')+'">'+icon(['market','star','wiki'][j])+t+'</button>').join('')
+ $('nav').innerHTML=tabs.map((t,j)=>'<button data-tab="'+j+'" class="'+(j===tab?'active':'')+'">'+icon(['market','star','wiki','raid'][j])+t+'</button>').join('')
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode))
- $('#filters').innerHTML=(tab===2?[]:groups).map((g,j)=>'<button data-filter="'+j+'" class="'+(j===filter?'active':'')+'">'+g+'</button>').join('')
+ $('#filters').innerHTML=(tab>=2?[]:groups).map((g,j)=>'<button data-filter="'+j+'" class="'+(j===filter?'active':'')+'">'+g+'</button>').join('')
  const active=$('#filters .active')
  $('#filters').scrollLeft=active?Math.max(0,active.offsetLeft-48):0
  search.placeholder=tab===2?'Название или предмет':'Предмет, модель или калибр'
 }
 function render(){
  const q=key(search.value),book=tab===2, sections=book&&!categories[filter]
+ $('#pulse').innerHTML=book&&filter===9&&wiki?kappaProgress():tab===0&&!q&&!filter&&rows.length?ticker():''
  if(!rows.length){summary.innerHTML='';list.innerHTML='<div class="empty">'+(loading?'Загружаем каталог…':'Каталог недоступен. Нажмите ↻ для повтора.')+'</div>';return}
- if(book&&!wiki?.maps){summary.innerHTML='';list.innerHTML='<div class="empty">'+(loading?'Загружаем справочник…':'Данные недоступны. Нажмите ↻ для повтора.')+'</div>';return}
+ if((book||tab===3)&&!wiki?.maps){summary.innerHTML='';list.innerHTML='<div class="empty">'+(loading?'Загружаем справочник…':'Данные недоступны. Нажмите ↻ для повтора.')+'</div>';return}
+ if(tab===3){summary.innerHTML='';list.innerHTML=raidView();return}
  if(book&&filter===-1){summary.innerHTML='';list.innerHTML=directory();return}
  let sorts=['По умолчанию','Сначала дешевле','Сначала дороже','По названию','Цена за ячейку','Сначала свежие']
  if(book&&filter===3)sorts.push('Пробитие','Урон')
@@ -167,6 +169,7 @@ function show(i){
  const goals=wiki?.Goals.filter(g=>g.Ids.includes(i.id))||[]
  dialog.innerHTML='<div class="top"><span>'+modes[mode]+' / '+esc(i.cat)+'</span>'+mark(i)+'<button id="close" aria-label="Закрыть">'+icon('close')+'</button></div>'+
  '<div class="hero">'+image(i,true)+'<div><h2>'+esc(i.name)+'</h2><small>'+i.w+' × '+i.h+' яч.</small></div></div>'+
+ buy(i)+(a?compare(i):'')+
  pair('Барахолка',i.types.includes('noFlea')?'Запрещено':p?money(p):'Нет цены')+
  (p?'<small>'+age(q.lastScan)+' · предложений '+(q.lastOfferCount??'—')+'</small>'+pair('Средняя за сутки',money(q.avg24hPrice))+pair('За ячейку',money(p/(i.w*i.h))):'')+
  (a?'<h3>Баллистика</h3>'+meter('Урон'+(a[4]>1?' × '+a[4]:''),a[0],200)+meter('Пробитие',a[1],100)+meter('Урон броне, %',a[2],100)+pair('Скорость',a[3]+' м/с'):'')+
@@ -201,10 +204,11 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button')
  if(!b)return
  const d=b.dataset
+ editRaid(b)
  if(d.mode&&d.mode!==mode){load(d.mode);reset()}
  if(d.tab!==undefined){tab=+d.tab;filter=tab===2?-1:0;reset()}
  if(d.filter!==undefined){filter=+d.filter;sort=0;limit=35;controls();render()}
- if(d.guide!==undefined||b.id==='back'){filter=b.id==='back'?-1:+d.guide;reset()}
+ if((d.guide!==undefined&&!(tab===2&&filter===+d.guide))||b.id==='back'){tab=2;filter=b.id==='back'?-1:+d.guide;reset()}
  if(d.boss){filter=1;reset();search.value=wiki.bosses.find(x=>x.id===d.boss).name;render();list.querySelector('details').open=true}
  if(d.map)openMap(d.map,d.place)
  if(d.id)show(items.get(d.id))
@@ -227,4 +231,10 @@ if(tg){
  if(tg.isVersionAtLeast('6.1'))tg.BackButton.onClick(()=>{if(dialog.open)dialog.close();else if(tab===2&&filter>=0){filter=-1;reset()}})
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)synchronize(mode)})
-load(Object.hasOwn(modes,mode)?mode:'regular')
+const params=new URLSearchParams(location.search),page=params.get('page')
+if(page==='raid')tab=3
+else if(page&&/^(?:[0-9]|1[01])$/.test(page)){tab=2;filter=+page}
+const requested=params.get('mode')
+load(Object.hasOwn(modes,requested)?requested:Object.hasOwn(modes,mode)?mode:'regular').then(()=>{
+ if(epoch===1&&params.has('item')&&!dialog.open&&tab===0&&!search.value)show(items.get(params.get('item')))
+})

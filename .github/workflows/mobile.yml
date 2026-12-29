@@ -2,7 +2,7 @@ name: Mobile market
 on:
   push:
     branches: [main]
-    paths: ['mini/**', 'tools/market.mjs', 'tools/dossiers.mjs', 'Goals.json', '.github/workflows/mobile.yml']
+    paths: ['mini/**', 'tools/market.mjs', 'tools/dossiers.mjs', 'tools/bot-index.mjs', 'Goals.json', '.github/workflows/mobile.yml']
   workflow_dispatch:
   schedule:
     - cron: '17 3,15 * * *'
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
-      - run: node --check mini/app.js && node --check mini/viewer.js && node --check mini/guide.js && node --check mini/sync.js && node tools/market.mjs
+      - run: node --check mini/raid.js && node --check mini/app.js && node --check mini/viewer.js && node --check mini/guide.js && node --check mini/sync.js && node tools/market.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/mobile

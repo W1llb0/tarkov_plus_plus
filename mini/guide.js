@@ -18,9 +18,13 @@ function entry(name,caption,img,content){
  return '<details class="entry"><summary>'+photo(img)+'<span>'+esc(name)+'<small>'+esc(caption)+'</small></span></summary><article>'+content+'</article></details>'
 }
 function related(ids){return ids.filter(id=>items.has(id)).map(id=>part(id,1)).join('')}
-function mapEntry(m){
+function mapButton(m){
  const base=({'night-factory':'factory','the-lab':'labs','streets-of-tarkov':'streets','the-labyrinth':'labyrinth','ground-zero-21':'ground-zero','ground-zero-tutorial':'ground-zero','the-lab-dark':'labs'})[m.slug]||m.slug
  const map=base==='end-of-the-line'?'':'<button class="map" data-map="'+esc(base)+'" data-place="'+esc(m.name)+'">Открыть карту  ⤢</button>'
+ return map
+}
+function mapEntry(m){
+ const map=mapButton(m)
  const enemies=wiki.bosses.filter(b=>m.bosses.includes(b.id))
  const faces=enemies.map(b=>'<button class="face" data-boss="'+esc(b.id)+'">'+photo(b.img)+esc(b.name)+'</button>').join('')
  return entry(m.name,[m.minutes&&m.minutes+' мин',m.players&&m.players+' игроков','Выходы · '+m.exits.length].filter(Boolean).join('   /   '),enemies[0]?.img||'field.jpg',
@@ -42,8 +46,8 @@ function records(q){
  if(filter===0)return wiki.maps.filter(m=>contains(m.name)||m.exits.some(contains)||m.keys.some(needed)).map(m=>()=>mapEntry(m))
  if(filter===1)return wiki.bosses.filter(b=>contains(b.name)||contains(b.id)||wiki.maps.some(m=>m.bosses.includes(b.id)&&contains(m.name))).map(b=>()=>bossEntry(b))
  if(filter===6)return wiki.tasks.filter(t=>[t.name,t.npc,t.map,...t.steps].some(contains)||wiki.Goals.some(g=>g.Code.startsWith(t.id)&&g.Ids.some(needed))).map(t=>()=>entry(t.name,[t.npc,t.map,t.level&&'Ур. '+t.level,t.kappa&&'Каппа'].filter(Boolean).join(' · '),t.img,
- (t.xp?pair('Опыт','+ '+t.xp.toLocaleString('ru-RU')):'')+'<ol>'+t.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+section('Ключи',related(t.keys))+section('Предметы',wiki.Goals.filter(g=>g.Code.startsWith(t.id+':')).map(requirements).join(''))))
+ pinTask(t.id)+(t.xp?pair('Опыт','+ '+t.xp.toLocaleString('ru-RU')):'')+'<ol>'+t.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+section('Ключи',related(t.keys))+section('Предметы',wiki.Goals.filter(g=>g.Code.startsWith(t.id+':')).map(requirements).join(''))))
  if(filter===7)return wiki.rooms.filter(r=>contains(r.name)||r.levels.some(l=>l.parts.some(([id])=>needed(id)))).map(r=>()=>entry(r.name,'Уровней · '+r.levels.length,r.img,r.levels.map(l=>section('Ур. '+l.n+(l.seconds?'   /   '+Math.ceil(l.seconds/60)+' мин':''),'<p>'+esc(l.text)+'</p>'+l.parts.map(([id,n,fir])=>(fir?'<small>Найти в рейде</small>':'')+part(id,n)).join(''))).join('')))
- if(filter===8)return wiki.crafts.filter(c=>items.has(c.product)&&(contains(c.station)||needed(c.product)||c.parts.some(r=>needed(r[0])))).map(c=>()=>entry(items.get(c.product).name+' × '+c.count,c.station+' · '+Math.ceil(c.duration/60)+' мин',art(c.product),part(c.product,c.count)+section('Компоненты',c.parts.map(r=>part(...r)).join(''))))
- return wiki.Goals.filter(g=>g.Kind==='Каппа'&&g.Ids.some(needed)).map(g=>()=>requirements(g))
+ if(filter===8)return wiki.crafts.filter(c=>items.has(c.product)&&(contains(c.station)||needed(c.product)||c.parts.some(r=>needed(r[0])))).map(c=>()=>entry(items.get(c.product).name+' × '+c.count,c.station+' · '+Math.ceil(c.duration/60)+' мин',art(c.product),part(c.product,c.count)+craftEstimate(c)+section('Компоненты',c.parts.map(r=>part(...r)).join(''))))
+ return wiki.Goals.filter(g=>g.Kind==='Каппа'&&g.Ids.some(needed)).map(g=>()=>kappaGoal(g))
 }

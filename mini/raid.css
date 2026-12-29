@@ -1,0 +1,53 @@
+:root{--a:#ffb36b;--line:#303333}
+header{background:#101111}
+nav{background:#171919f7;backdrop-filter:blur(16px);box-shadow:0 -8px 26px #0005}
+nav button{font-size:clamp(11px,3vw,13px)}
+nav .active{background:linear-gradient(#ffad621c,transparent)}
+#pulse:not(:empty):before{content:'ДВИЖЕНИЕ ЦЕН   /   48 Ч';display:block;color:#b5b4ab;font:11px monospace;letter-spacing:1.6px;margin:17px 0 9px}
+.tape,.shortcuts{display:flex;gap:8px;overflow:auto;scrollbar-width:none;scroll-snap-type:x proximity;margin-right:calc(-1 * var(--pad));padding-right:var(--pad)}
+.tape button{scroll-snap-align:start;display:grid;grid-template-columns:42px 1fr auto;align-items:center;text-align:left;gap:3px 8px;flex:none;width:194px;padding:9px;background:linear-gradient(115deg,#272b2c,#1a1c1c);border-radius:6px;border:1px solid #363939}
+.tape .thumb{width:42px;height:42px;grid-row:span 2;object-fit:contain;background:none;border:none}
+.tape span{grid-column:span 2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.tape b{font:15px Os}.tape em{font:11px monospace}
+[data-view=raid] .find{display:none}
+.metrics{display:flex;justify-content:space-between;border-block:1px solid #414342;padding:14px 0;margin-bottom:16px}
+.metrics div{display:grid;gap:4px;color:#bebeb6;font-size:13px}
+.metrics b{font:clamp(18px,5vw,25px) Os;color:#fff4e2}
+.metrics div:nth-child(2) b{color:var(--a)}
+.shortcuts button{position:relative;flex:1 0 90px;height:100px;border-radius:6px;overflow:hidden;background:radial-gradient(at top,#454540,#1b1d1b);padding:0}
+.shortcuts img{width:100%;height:100%;object-fit:cover}
+.shortcuts button:nth-child(n+3) img{object-fit:contain;transform:rotate(-25deg) translateY(-12px)}
+.shortcuts span{position:absolute;inset:auto 0 0;padding:32px 0 10px;background:linear-gradient(transparent,#101111 88%);font:16px Os}
+[data-view=raid] h3{display:flex;align-items:center;justify-content:space-between;margin:24px 0 8px;color:#fff3e5;font-size:20px}
+[data-view=raid] h3 button,.pin{color:var(--a);font:14px Plex;min-height:42px}
+[data-view=raid] p{font-size:14px;color:#b4b6b4;margin:0 0 22px;line-height:1.6;border-left:2px solid #525550;padding-left:13px}
+.pin{display:block;width:100%;border:1px solid #765132;background:#30251c;border-radius:5px;margin:10px 0}
+.mission{margin:10px 0;border-radius:7px;background:#1c1f1f;border:1px solid #373b39}
+.mission>div,.step,.purchase,.purchase button:first-child{display:flex;align-items:center;gap:10px;text-align:left}
+.mission img{width:60px;height:60px;object-fit:cover;border-radius:4px}
+.step{padding:10px 0;width:100%;font-size:14px}
+.step i{flex:none;width:20px;height:20px;border:1px solid #72746e;border-radius:4px;text-align:center;font-style:normal}
+.step[aria-pressed=true]{color:#a1c8a9;text-decoration:line-through}
+.step[aria-pressed=true] i{background:#a1c8a9;color:#111}
+.purchase{gap:4px;font:18px Os;margin-bottom:10px}
+.purchase button{min-width:36px;min-height:44px;background:#252827;border-radius:5px}
+.purchase button:first-child{flex:1;background:none;padding:0;min-width:0;font:14px Plex}
+.purchase .thumb{width:48px;height:48px;object-fit:contain}
+.ballistics{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);align-items:center;gap:8px;text-align:center;margin-bottom:20px}
+.ballistics button{padding:6px 0;text-align:left;min-height:40px;overflow-wrap:anywhere;font-size:14px}
+.ballistics button[data-compare]{width:32px;font-size:22px;text-align:center}
+.ballistics b{font:16px Os}
+@media(max-width:370px){.metrics b{font-size:16px}.ballistics{gap:5px}}
+.tape{margin-right:0;padding:0}
+.tape button{width:calc(50% - 4px);grid-template-columns:34px minmax(0,1fr) auto;gap:3px 5px;padding:8px}
+.tape .thumb{width:34px;height:40px}
+.tape em{font-size:10px}
+.tape b{white-space:nowrap;font-size:14px}
+@media(max-width:385px){.tape button{grid-template-columns:minmax(0,1fr) auto}.tape .thumb{display:none}.tape b{font-size:13px}}
+.kappa{display:flex;width:100%;margin:16px 0;align-items:center;text-align:left;background:linear-gradient(115deg,#302a22,#1a1b1b);border:1px solid #494034;border-radius:6px;gap:10px;padding:8px 14px}
+.kappa img{width:62px;height:54px;object-fit:contain}
+.kappa span{flex:1;font-size:14px}
+.kappa b{float:right;color:var(--a);font:14px Os}
+.kappa progress{display:block;width:100%;height:6px;margin-top:8px;accent-color:var(--a)}
+.collect{border-bottom:1px solid var(--line);margin:12px 0}
+.collect small{color:var(--a)}
