@@ -1,0 +1,176 @@
+import * as T from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {SVGLoader} from 'three/addons/loaders/SVGLoader.js'
+const levels={
+ Basement:[-1,'Подвал'],Underground_Level:[-1,'Подземелье'],Technical_Level:[-1,'Техэтаж'],Bunkers:[-1,'Бункеры'],
+ Ground_Level:[0,'Земля'],Ground_Floor:[0,'1 этаж'],First_Level:[0,'1 этаж'],Second_Level:[1,'2 этаж'],
+ First_Floor:[1,'1 этаж'],Second_Floor:[2,'2 этаж'],Third_Floor:[3,'3 этаж'],Fourth_Floor:[4,'4 этаж'],Fifth_Floor:[5,'5 этаж']
+}
+function geometry(paths,group,step,lab){
+ const buckets=new Map()
+ function add(key,shape){
+  if(!buckets.has(key))buckets.set(key,[])
+  buckets.get(key).push(shape)
+ }
+ for(const path of paths){
+  const node=path.userData.node
+  if(node.closest('.wall')){
+   for(const line of path.subPaths){
+    const pts=line.getPoints(3)
+    for(let n=1;n<pts.length;n++){
+     const a=pts[n-1],b=pts[n],v=b.clone().sub(a).normalize().rotateAround(new T.Vector2(),Math.PI/2).multiplyScalar(.16)
+     add('wall',new T.Shape([a.clone().add(v),b.clone().add(v),b.clone().sub(v),a.clone().sub(v)]))
+    }
+   }
+   continue
+  }
+  const key=node.closest('[id^=Structure-]')?'slab':lab?(node.closest('[id^="Rooms"]')?'room':null):
+   ['stairs','locked','building','floor','rock','trees','structure'].find(k=>node.closest('.'+k))
+  if(!key||path.userData.style.fill==='none')continue
+  for(const s of SVGLoader.createShapes(path))add(key,s)
+ }
+ const palette={
+  slab:[.055,0x715b46],building:[.86,0xe4c49b],structure:[.68,0xb0a38c],rock:[.29,0x899090],trees:[.17,0x486658],
+  stairs:[.24,0xffac43],locked:[.22,0xe98e5d],floor:[.12,0xbac7c8],room:[.38,0xc0ad94],wall:[.72,0xf5d2a3]
+ }
+ for(const [key,shapes] of buckets){
+  const [ratio,color]=palette[key]
+  const height=step*ratio
+  const mesh=new T.ExtrudeGeometry(shapes,{depth:height,bevelEnabled:false,curveSegments:3})
+  mesh.rotateX(Math.PI/2).translate(0,height,0)
+  const obj=new T.Mesh(mesh,new T.MeshLambertMaterial({color,flatShading:true,side:T.DoubleSide}))
+  group.add(obj)
+  if(key!=='trees'&&key!=='rock')obj.add(new T.LineSegments(new T.EdgesGeometry(mesh,35),new T.LineBasicMaterial({color:0x292a28,transparent:true,opacity:.6})))
+ }
+}
+async function terrain(svg,w,h,id,height=0){
+ const size=Math.min(3072,Math.max(1536,Math.round(Math.max(w,h)*2)))
+ const unit=size/Math.max(w,h)
+ svg.setAttribute('width',Math.round(w*unit));svg.setAttribute('height',Math.round(h*unit))
+ for(const el of svg.querySelectorAll('svg > g'))if(el.id!==id)el.remove()
+ const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}))
+ try{
+  const img=new Image()
+  img.src=url
+  await img.decode()
+  const map=new T.Texture(img)
+  map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true
+  const plane=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,alphaTest:.1}))
+  plane.rotation.x=-Math.PI/2;plane.position.set(w/2,height,h/2)
+  return plane
+ }finally{URL.revokeObjectURL(url)}
+}
+export async function mount(view,file,signal,changed){
+ const res=await fetch('plans/'+file+'.svg',{signal})
+ if(!res.ok)throw Error('plan')
+ const svg=await res.text()
+ signal.throwIfAborted()
+ const {paths,xml}=new SVGLoader().parse(svg)
+ const [,,w,h]=xml.getAttribute('viewBox').split(/\s+/).map(Number)
+ const span=Math.max(w,h),step=file==='Factory'?3.6:file==='Labs'?22:Math.max(5,span*.009)
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,span*10)
+ const layers=[]
+ for(const layer of xml.children){
+  if(!levels[layer.id])continue
+  const [index,label]=levels[layer.id]
+  const group=new T.Group()
+  group.position.set(-w/2,(file==='Factory'&&index>0?index-1:index)*step,-h/2)
+  geometry(paths.filter(p=>layer.contains(p.userData.node)),group,step,file==='Labs')
+  if(layer.id==='Ground_Level'||file==='Labs'){
+   group.add(await terrain(xml.cloneNode(true),w,h,layer.id,file==='Labs'?step*.385:0))
+  }
+  signal.throwIfAborted()
+  layers.push({index,label,group})
+  scene.add(group)
+ }
+ layers.sort((a,b)=>a.index-b.index)
+ const light=new T.DirectionalLight(0xffebcc,2.1)
+ light.position.set(-.6,1,.32)
+ scene.add(light,new T.HemisphereLight(0xeaf5ff,0xaab4c8,1.55))
+ const grid=new T.GridHelper(span*3,90,0x53514b,0x323837)
+ grid.position.y=-step*1.12
+ scene.add(grid)
+ const renderer=new T.WebGLRenderer({antialias:true,alpha:true})
+ const canvas=renderer.domElement
+ canvas.setAttribute('aria-label','Объёмная схема. Вращение одним пальцем, масштаб и сдвиг двумя.')
+ view.prepend(canvas)
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+ const orbit=new OrbitControls(camera,canvas)
+ orbit.minPolarAngle=.01;orbit.maxPolarAngle=1.42;orbit.screenSpacePanning=true
+ orbit.minZoom=.5;orbit.maxZoom=60;orbit.zoomToCursor=true
+ const center=new T.Vector3(),size=new T.Vector3()
+ let frame,unit=1
+ function draw(){
+  if(frame||signal.aborted)return
+  frame=requestAnimationFrame(()=>{
+   frame=0
+   renderer.render(scene,camera)
+   changed(Math.round(camera.zoom/unit*100),orbit.getAzimuthalAngle())
+  })
+ }
+ function reset(top=false){
+  orbit.target.copy(center)
+  const sideways=!top&&size.x>size.z*1.35&&view.clientHeight>view.clientWidth*1.2
+  const offset=top?new T.Vector3(0,1,.01):sideways?new T.Vector3(.95,.83,.17):new T.Vector3(.23,.83,.95)
+  camera.position.copy(center).add(offset.normalize().multiplyScalar(span*3))
+  measure()
+  camera.zoom=unit;camera.updateProjectionMatrix();orbit.update();draw()
+ }
+ function measure(){
+  const {clientWidth:w,clientHeight:h}=view
+  camera.lookAt(orbit.target)
+  camera.updateMatrixWorld()
+  const projected=new T.Box3().setFromCenterAndSize(center,size).applyMatrix4(camera.matrixWorldInverse).getSize(new T.Vector3())
+  unit=Math.min(w/projected.x,Math.max(h*.55,h-130)/projected.y)*.94
+  orbit.minZoom=unit*.45;orbit.maxZoom=unit*60
+ }
+ function resize(){
+  const width=view.clientWidth,height=view.clientHeight
+  if(!width||!height)return
+  renderer.setSize(width,height,false)
+  const ratio=camera.zoom/unit
+  if(camera.position.length())measure()
+  camera.left=-width/2;camera.right=width/2;camera.top=height/2;camera.bottom=-height/2
+  orbit.minZoom=unit*.45;orbit.maxZoom=unit*60
+  camera.zoom=unit*ratio;camera.updateProjectionMatrix();draw()
+ }
+ function select(id){
+  const box=new T.Box3()
+  for(const {group,index} of layers){
+   group.visible=id==='all'?index>=0:String(index)===id
+   if(group.visible)box.expandByObject(group)
+  }
+  box.getCenter(center);box.getSize(size)
+  reset();resize()
+ }
+ function zoom(factor){
+  camera.zoom=T.MathUtils.clamp(camera.zoom*factor,orbit.minZoom,orbit.maxZoom)
+  camera.updateProjectionMatrix();draw()
+ }
+ function rotate(angle){
+  camera.position.sub(orbit.target).applyAxisAngle(new T.Vector3(0,1,0),angle).add(orbit.target)
+  orbit.update()
+ }
+ orbit.addEventListener('change',draw)
+ let tap,start
+ canvas.addEventListener('pointerdown',e=>{start=e.isPrimary?[e.clientX,e.clientY]:null},{signal})
+ canvas.addEventListener('pointerup',e=>{
+  if(!start||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>6)return
+  const t=performance.now()
+  if(tap&&t-tap.t<330&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<25){
+   const r=canvas.getBoundingClientRect()
+   const point=new T.Vector3(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height,0)
+   point.z=orbit.target.clone().project(camera).z
+   const move=point.unproject(camera).sub(orbit.target)
+   orbit.target.add(move);camera.position.add(move);orbit.update();zoom(2);tap=null
+  }else tap={x:e.clientX,y:e.clientY,t}
+ },{signal})
+ const observer=new ResizeObserver(resize);observer.observe(view)
+ signal.addEventListener('abort',()=>{
+  cancelAnimationFrame(frame);observer.disconnect();orbit.dispose()
+  scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
+  renderer.dispose();renderer.forceContextLoss();canvas.remove()
+ },{once:true})
+ select('all')
+ return {select,reset,zoom,rotate,layers:layers.map(({index,label})=>[String(index),label])}
+}

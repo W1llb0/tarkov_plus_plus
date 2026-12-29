@@ -1,12 +1,14 @@
-function openMap(base,name){
+const modelFiles={customs:'Customs',factory:'Factory','ground-zero':'GroundZero',interchange:'Interchange',labs:'Labs',lighthouse:'Lighthouse',reserve:'Reserve',shoreline:'Shoreline',streets:'StreetsOfTarkov',terminal:'Terminal',woods:'Woods'}
+function openMap(base,name,initial='2d'){
  if(!/^[a-z0-9-]+$/.test(base))return
  const variants=['2d']
+ if(modelFiles[base])variants.push('model')
  if(['customs','ground-zero','interchange','lighthouse','reserve','shoreline','streets','woods'].includes(base))variants.push('3d')
  const events=new AbortController(),signal=events.signal
  const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal,passive:false})
  dialog.classList.add('viewer')
- dialog.innerHTML='<div class="top"><h2>'+esc(name)+'</h2>'+variants.map(v=>'<button data-layer="'+v+'">'+v.toUpperCase()+'</button>').join('')+'<button id="close" aria-label="Закрыть карту">'+icon('close')+'</button></div>'+
- '<div class="viewport" tabindex="0" aria-label="Карта. Масштаб клавишами плюс и минус, перемещение стрелками"><img alt="" draggable="false"><span role="status"></span></div>'+
+ dialog.innerHTML='<div class="top"><h2>'+esc(name)+'</h2>'+variants.map(v=>'<button data-layer="'+v+'">'+({model:'3D','3d':'Атлас','2d':'2D'})[v]+'</button>').join('')+'<button id="close" aria-label="Закрыть карту">'+icon('close')+'</button></div>'+
+ '<div class="viewport" tabindex="0" aria-label="Карта. Масштаб клавишами плюс и минус, перемещение стрелками"><img alt="" draggable="false"><div class="floors"></div><div class="modelHelp"><button id="north" aria-label="Вид сверху">↑</button><button id="over">Сверху</button><button id="hint">?</button></div><div class="modelInfo" hidden>Один палец — вращение и наклон. Два — сдвиг и масштаб. Двойное касание приближает точку. Мышь — левая и правая кнопки, колесо.<br>Высоты условные. Оранжевым выделены лестницы и закрытые помещения.<br>Планы и 3D-адаптация · <a href="plans/credits.txt" target="_blank" rel="noopener">the-hideout · CC BY-NC-SA 4.0</a></div><span role="status"></span></div>'+
  '<div class="zoom"><button aria-label="Уменьшить">−</button><output></output><button aria-label="Увеличить">+</button><button>Вписать</button></div>'
  const view=dialog.querySelector('.viewport'),img=view.querySelector('img'),status=view.querySelector('span')
  const [minus,plus,fit]=dialog.querySelectorAll('.zoom button')
@@ -31,17 +33,54 @@ function openMap(base,name){
   scale=next;paint()
  }
  function reset(){x=y=0;scale=1;paint()}
- function load(v){
+ let scene,session
+ const floors=view.querySelector('.floors'),info=view.querySelector('.modelInfo')
+ listen($('#hint'),'click',()=>info.hidden=!info.hidden)
+ for(const id of ['#north','#over'])listen($(id),'click',()=>scene?.reset(true))
+ listen(floors,'click',e=>{
+  if(!scene||!e.target.dataset.level)return
+  scene.select(e.target.dataset.level)
+  for(const b of floors.children)b.setAttribute('aria-pressed',b===e.target)
+ })
+ async function load(v){
+  session?.abort();session=new AbortController()
+  const current=session.signal
+  scene=null;points.clear();floors.replaceChildren();info.hidden=true
+  view.classList.toggle('volume',v==='model')
   ready=false;layer=v;img.hidden=true;status.textContent='Загружаем карту…'
   dialog.querySelector('output').textContent='—'
   minus.disabled=plus.disabled=fit.disabled=true
   for(const b of dialog.querySelectorAll('[data-layer]'))b.setAttribute('aria-pressed',b.dataset.layer===v)
+  if(v==='model'){
+   img.removeAttribute('src')
+   status.textContent='Строим объёмную схему…'
+   try{
+    const lib=await import('./scene.js')
+    if(current.aborted)return
+    const model=await lib.mount(view,modelFiles[base],current,(pct,angle)=>{
+     dialog.querySelector('output').textContent=pct+'%'
+     minus.disabled=pct<=45;plus.disabled=pct>=6000
+     $('#north').style.setProperty('--angle',angle+'rad')
+    })
+    if(current.aborted)return
+    scene=model
+    if(model.layers.length>1)floors.innerHTML=[['all','Обзор'],...model.layers].map(([id,title])=>'<button data-level="'+id+'" aria-pressed="'+(id==='all')+'">'+title+'</button>').join('')
+    status.textContent='';fit.disabled=false
+   }catch(error){
+    if(current.aborted)return
+    session.abort()
+    console.warn('3D',error)
+    status.innerHTML='Не удалось открыть 3D. Нужен WebGL 2.<br><button>Открыть 2D</button>'
+    listen(status.querySelector('button'),'click',()=>load('2d'))
+   }
+   return
+  }
   img.src='https://tarkov.dev/maps/'+base+'-'+v+'.jpg'
  }
- listen(img,'load',()=>{ready=true;img.hidden=false;fit.disabled=false;status.textContent='';reset()})
- listen(img,'error',()=>{status.innerHTML='Карта недоступна<br><button>Повторить</button>';listen(status.querySelector('button'),'click',()=>load(layer))})
+ listen(img,'load',()=>{if(layer==='model')return;ready=true;img.hidden=false;fit.disabled=false;status.textContent='';reset()})
+ listen(img,'error',()=>{if(layer==='model')return;status.innerHTML='Карта недоступна<br><button>Повторить</button>';listen(status.querySelector('button'),'click',()=>load(layer))})
  for(const b of dialog.querySelectorAll('[data-layer]'))listen(b,'click',()=>load(b.dataset.layer))
- listen(minus,'click',()=>zoom(1/1.6));listen(plus,'click',()=>zoom(1.6));listen(fit,'click',reset)
+ listen(minus,'click',()=>scene?scene.zoom(1/1.6):zoom(1/1.6));listen(plus,'click',()=>scene?scene.zoom(1.6):zoom(1.6));listen(fit,'click',()=>scene?scene.reset():reset)
  function point(e){
   const r=view.getBoundingClientRect()
   return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2}
@@ -74,8 +113,13 @@ function openMap(base,name){
   down=null
  }
  for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(view,type,end)
- listen(view,'wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.002),point(e))})
+ listen(view,'wheel',e=>{if(!ready)return;e.preventDefault();zoom(Math.exp(-e.deltaY*.002),point(e))})
  listen(dialog,'keydown',e=>{
+  if(scene){
+   const actions={'+':()=>scene.zoom(1.5),'=':()=>scene.zoom(1.5),'-':()=>scene.zoom(1/1.5),'0':()=>scene.reset(),ArrowLeft:()=>scene.rotate(-.25),ArrowRight:()=>scene.rotate(.25)}
+   if(actions[e.key]){e.preventDefault();actions[e.key]()}
+   return
+  }
   switch(e.key){
    case '+':case '=':zoom(1.5);break
    case '-':zoom(1/1.5);break
@@ -92,9 +136,9 @@ function openMap(base,name){
  const lock=tg?.isVersionAtLeast('7.7')&&tg.isVerticalSwipesEnabled
  if(lock)tg.disableVerticalSwipes()
  listen(dialog,'close',()=>{
-  events.abort();observer.disconnect();points.clear()
+  session?.abort();events.abort();observer.disconnect();points.clear()
   if(lock)tg.enableVerticalSwipes()
   dialog.classList.remove('viewer');dialog.replaceChildren()
  })
- dialog.showModal();backState();load('2d')
+ dialog.showModal();backState();load(variants.includes(initial)?initial:'2d')
 }

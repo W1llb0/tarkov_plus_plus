@@ -1,0 +1,7 @@
+Escape from Tarkov SVG Maps Project — the-hideout and contributors
+https://github.com/the-hideout/tarkov-dev-svg-maps/tree/5a8b6115d1c0cf56f2ebaac1a96fa5ae3074d178
+Original plans and derived 3D diagrams: CC BY-NC-SA 4.0
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+Adaptation by Tarkov++: schematic heights, colors and floor separation.
+Reference only. No live player data. Do not use for cheating.
+Renderer: Three.js (MIT), see three-license.txt.

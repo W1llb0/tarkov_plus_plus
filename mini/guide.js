@@ -21,7 +21,7 @@ function related(ids){return ids.filter(id=>items.has(id)).map(id=>part(id,1)).j
 function mapButton(m){
  const base=({'night-factory':'factory','the-lab':'labs','streets-of-tarkov':'streets','the-labyrinth':'labyrinth','ground-zero-21':'ground-zero','ground-zero-tutorial':'ground-zero','the-lab-dark':'labs'})[m.slug]||m.slug
  const map=base==='end-of-the-line'?'':'<button class="map" data-map="'+esc(base)+'" data-place="'+esc(m.name)+'">Открыть карту  ⤢</button>'
- return map
+ return modelFiles[base]?'<div class="mapChoice">'+map+'<button class="map" data-map="'+esc(base)+'" data-place="'+esc(m.name)+'" data-model="1">◇  3D-модель</button></div>':map
 }
 function mapEntry(m){
  const map=mapButton(m)
