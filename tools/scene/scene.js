@@ -92,19 +92,40 @@ export async function mount(view,file,signal,changed){
  scene.add(grid)
  const renderer=new T.WebGLRenderer({antialias:true,alpha:true})
  const canvas=renderer.domElement
- canvas.setAttribute('aria-label','Объёмная схема. Вращение одним пальцем, масштаб и сдвиг двумя.')
+ canvas.setAttribute('aria-label','Объёмная схема. Сдвиг одним пальцем, масштаб двумя. Для наклона включите вращение.')
  view.prepend(canvas)
  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
  const orbit=new OrbitControls(camera,canvas)
  orbit.minPolarAngle=.01;orbit.maxPolarAngle=1.42;orbit.screenSpacePanning=true
  orbit.minZoom=.5;orbit.maxZoom=60;orbit.zoomToCursor=true
  const center=new T.Vector3(),size=new T.Vector3()
- let frame,unit=1
+ let frame,unit=1,selected='all',paintPins,onTap
+ function turn(enabled){
+  orbit.touches.ONE=enabled?T.TOUCH.ROTATE:T.TOUCH.PAN
+  orbit.rotateSpeed=.64
+ }
+ turn(false)
+ const vec=new T.Vector3()
+ function project(pin){
+  const [u,v,level]=pin
+  const y=level<0&&selected==='all'?0:level
+  const offset=file==='Factory'&&y>0?y-1:y
+  return vec.set((u/100000-.5)*w,step*(offset+.35),(v/100000-.5)*h).project(camera)
+ }
+ function markers(paint,tap){
+  paintPins=paint;onTap=tap;draw()
+ }
+ function focus(pin){
+  project(pin)
+  const move=vec.unproject(camera).sub(orbit.target)
+  orbit.target.add(move);camera.position.add(move);orbit.update();zoom(2)
+ }
  function draw(){
   if(frame||signal.aborted)return
   frame=requestAnimationFrame(()=>{
    frame=0
    renderer.render(scene,camera)
+   paintPins?.(project,selected)
    changed(Math.round(camera.zoom/unit*100),orbit.getAzimuthalAngle())
   })
  }
@@ -135,6 +156,7 @@ export async function mount(view,file,signal,changed){
   camera.zoom=unit*ratio;camera.updateProjectionMatrix();draw()
  }
  function select(id){
+  selected=id
   const box=new T.Box3()
   for(const {group,index} of layers){
    group.visible=id==='all'?index>=0:String(index)===id
@@ -154,8 +176,11 @@ export async function mount(view,file,signal,changed){
  orbit.addEventListener('change',draw)
  let tap,start
  canvas.addEventListener('pointerdown',e=>{start=e.isPrimary?[e.clientX,e.clientY]:null},{signal})
- canvas.addEventListener('pointerup',e=>{
+ canvas.addEventListener('click',e=>{
   if(!start||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>6)return
+  start=null
+  const rect=canvas.getBoundingClientRect()
+  if(onTap?.(e.clientX-rect.left,e.clientY-rect.top)){tap=null;return}
   const t=performance.now()
   if(tap&&t-tap.t<330&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<25){
    const r=canvas.getBoundingClientRect()
@@ -172,5 +197,5 @@ export async function mount(view,file,signal,changed){
   renderer.dispose();renderer.forceContextLoss();canvas.remove()
  },{once:true})
  select('all')
- return {select,reset,zoom,rotate,layers:layers.map(({index,label})=>[String(index),label])}
+ return {select,reset,zoom,rotate,turn,markers,draw,focus,layers:layers.map(({index,label})=>[String(index),label])}
 }

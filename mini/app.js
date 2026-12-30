@@ -210,7 +210,7 @@ document.addEventListener('click',e=>{
  if(d.filter!==undefined){filter=+d.filter;sort=0;limit=35;controls();render()}
  if((d.guide!==undefined&&!(tab===2&&filter===+d.guide))||b.id==='back'){tab=2;filter=b.id==='back'?-1:+d.guide;reset()}
  if(d.boss){filter=1;reset();search.value=wiki.bosses.find(x=>x.id===d.boss).name;render();list.querySelector('details').open=true}
- if(d.map)openMap(d.map,d.place,d.model?'model':'2d')
+ if(d.map)openMap(d.map,d.place,d.model?'model':'2d',d.slug)
  if(d.id)show(items.get(d.id))
  if(d.star){
   if(favorites.has(d.star))favorites.delete(d.star);else favorites.add(d.star)

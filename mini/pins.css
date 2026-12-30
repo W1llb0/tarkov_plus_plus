@@ -1,0 +1,42 @@
+.viewport.volume{touch-action:auto}
+.volume button{margin:0;touch-action:manipulation}
+.volume .floors,.volume .modelHelp{z-index:2}
+.volume .modelInfo{z-index:3}
+.volume .modelHelp{gap:4px;right:8px;align-items:center}
+.volume .modelHelp button{padding:0 9px;font-size:14px}
+.volume .modelHelp #north{font-size:0}
+.volume .pins{position:absolute;inset:0;pointer-events:none}
+.pins .layers,.pins .sheet{pointer-events:auto;position:absolute;z-index:3;cursor:auto}
+.pins .layers{left:10px;bottom:12px;padding:0 12px;color:#ffd2a2;font-size:15px;cursor:pointer;background:#2c231b;border-color:#97683e}
+.pins .dots button{position:absolute;left:-15px;top:-15px;border-radius:50%;width:30px;min-width:30px;height:30px;background:#111719;color:var(--ink);border:1.6px solid currentColor;box-shadow:0 1px 5px #000b;padding:0;display:grid;place-items:center;pointer-events:none}
+.dots b{position:absolute;top:-7px;left:19px;color:#151616;background:var(--ink);font:11px/16px Os;padding:0 4px;min-width:16px;border-radius:8px;box-shadow:0 1px 3px #0008}
+.pins .sheet:not([hidden]){display:flex;flex-direction:column;bottom:0;left:50%;transform:translateX(-50%);width:min(540px,100%);max-height:91%;border:1px solid #474945;border-radius:16px 16px 0 0;background:#191c1c;box-shadow:0 -16px 60px #000b;z-index:5;overflow:hidden}
+.sheetBar,.sheet .quick,.sheet .pinType,.sheet button,.pinItem{display:flex;align-items:center;gap:8px}
+.sheetBar{padding:10px 14px 8px 18px;font:21px/1.2 Os;justify-content:space-between;border-bottom:1px solid var(--line)}
+.sheetBar b{font-weight:500;overflow-wrap:anywhere}
+.sheet .sheetBar button{font:24px Plex;justify-content:center}
+.sheetBody{overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:14px;line-height:1.45}
+.sheet input{width:100%;padding:11px;border:1px solid #525651;background:#111414;border-radius:6px;min-height:44px;font-size:16px}
+.sheet button{font:14px Plex;box-shadow:none;background:#242827;border-radius:6px;text-align:left;border-color:#3a403e;padding:0 9px}
+.sheet .quick{margin:10px 0;flex-wrap:wrap}
+.sheet .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:12px}
+.sheet .choices button{min-height:48px;height:auto;gap:6px;font-size:13px;padding:5px 7px}
+.sheet button svg{flex:none;color:var(--ink)}
+.sheet button[aria-pressed=true]{background:#373128;color:#fff4de;border-color:var(--ink,#ffb36b)}
+.sheet .choices button small{margin:0 0 0 auto;font:12px Os}
+.sheet .choices [aria-pressed=true] small{color:var(--ink)}
+.sheet [data-go],.sheet [data-center],.sheet [data-plan],.sheet [data-focus]{background:var(--a);color:#171717;font-weight:bold;justify-content:center}
+.sheet [data-go],.sheet [data-focus]{width:100%;margin-top:12px;position:sticky;bottom:0}
+.sheet [data-row]{width:100%;height:auto;min-height:50px;padding:9px 5px;background:none;border:0;border-bottom:1px solid #383d3a}
+.sheet [data-row] small{margin:2px 0 0}
+.pinItem{border-top:1px solid #333938;padding:7px 0;font-size:14px}
+.pinItem img.thumb{position:static;width:42px;height:42px;object-fit:contain}
+.pinItem b{margin-left:auto;white-space:nowrap;font:15px Os}
+@media(max-width:365px){
+ .volume .modelHelp button,.pins .layers{padding:0 6px;font-size:13px;min-width:38px}
+ .sheet .choices{grid-template-columns:1fr}
+}
+.dots button.mixed b{background:#fff0d6}
+.dots button.mixed{border-style:dashed}
+.sheet [data-results][hidden]{display:none}
+.sheet [data-results]{margin-top:8px;width:100%;color:var(--a);justify-content:center}

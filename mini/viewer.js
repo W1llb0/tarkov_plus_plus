@@ -1,5 +1,5 @@
 const modelFiles={customs:'Customs',factory:'Factory','ground-zero':'GroundZero',interchange:'Interchange',labs:'Labs',lighthouse:'Lighthouse',reserve:'Reserve',shoreline:'Shoreline',streets:'StreetsOfTarkov',terminal:'Terminal',woods:'Woods'}
-function openMap(base,name,initial='2d'){
+function openMap(base,name,initial='2d',slug){
  if(!/^[a-z0-9-]+$/.test(base))return
  const variants=['2d']
  if(modelFiles[base])variants.push('model')
@@ -8,7 +8,7 @@ function openMap(base,name,initial='2d'){
  const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal,passive:false})
  dialog.classList.add('viewer')
  dialog.innerHTML='<div class="top"><h2>'+esc(name)+'</h2>'+variants.map(v=>'<button data-layer="'+v+'">'+({model:'3D','3d':'Атлас','2d':'2D'})[v]+'</button>').join('')+'<button id="close" aria-label="Закрыть карту">'+icon('close')+'</button></div>'+
- '<div class="viewport" tabindex="0" aria-label="Карта. Масштаб клавишами плюс и минус, перемещение стрелками"><img alt="" draggable="false"><div class="floors"></div><div class="modelHelp"><button id="north" aria-label="Вид сверху">↑</button><button id="over">Сверху</button><button id="hint">?</button></div><div class="modelInfo" hidden>Один палец — вращение и наклон. Два — сдвиг и масштаб. Двойное касание приближает точку. Мышь — левая и правая кнопки, колесо.<br>Высоты условные. Оранжевым выделены лестницы и закрытые помещения.<br>Планы и 3D-адаптация · <a href="plans/credits.txt" target="_blank" rel="noopener">the-hideout · CC BY-NC-SA 4.0</a></div><span role="status"></span></div>'+
+ '<div class="viewport" tabindex="0" aria-label="Карта. Масштаб клавишами плюс и минус, перемещение стрелками"><img alt="" draggable="false"><div class="floors"></div><div class="modelHelp"><button id="north" aria-label="Вид сверху">↑</button><button id="move" aria-pressed="true">Сдвиг</button><button id="turn" aria-pressed="false">Вращать</button><button id="hint">?</button></div><div class="modelInfo" hidden>Один палец двигает карту. В режиме «Вращать» он меняет угол и наклон. Два пальца меняют масштаб. Стрелка возвращает вид сверху. Двойное касание приближает точку. Мышь — левая и правая кнопки, колесо.<br>Высоты условные. Оранжевым выделены лестницы и закрытые помещения.<br>Планы и 3D-адаптация · <a href="plans/credits.txt" target="_blank" rel="noopener">the-hideout · CC BY-NC-SA 4.0</a></div><span role="status"></span></div>'+
  '<div class="zoom"><button aria-label="Уменьшить">−</button><output></output><button aria-label="Увеличить">+</button><button>Вписать</button></div>'
  const view=dialog.querySelector('.viewport'),img=view.querySelector('img'),status=view.querySelector('span')
  const [minus,plus,fit]=dialog.querySelectorAll('.zoom button')
@@ -36,7 +36,14 @@ function openMap(base,name,initial='2d'){
  let scene,session
  const floors=view.querySelector('.floors'),info=view.querySelector('.modelInfo')
  listen($('#hint'),'click',()=>info.hidden=!info.hidden)
- for(const id of ['#north','#over'])listen($(id),'click',()=>scene?.reset(true))
+ listen($('#north'),'click',()=>scene?.reset(true))
+ function turn(on){
+  scene?.turn(on)
+  $('#move').setAttribute('aria-pressed',!on)
+  $('#turn').setAttribute('aria-pressed',on)
+ }
+ listen($('#turn'),'click',()=>turn(true))
+ listen($('#move'),'click',()=>turn(false))
  listen(floors,'click',e=>{
   if(!scene||!e.target.dataset.level)return
   scene.select(e.target.dataset.level)
@@ -63,7 +70,9 @@ function openMap(base,name,initial='2d'){
      $('#north').style.setProperty('--angle',angle+'rad')
     })
     if(current.aborted)return
-    scene=model
+    scene=model;turn(false)
+    const source=slug||({'labs':'the-lab','streets':'streets-of-tarkov'})[base]||base
+    setupPins(view,model,source,current)
     if(model.layers.length>1)floors.innerHTML=[['all','Обзор'],...model.layers].map(([id,title])=>'<button data-level="'+id+'" aria-pressed="'+(id==='all')+'">'+title+'</button>').join('')
     status.textContent='';fit.disabled=false
    }catch(error){

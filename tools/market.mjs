@@ -1,3 +1,4 @@
+import {writeMarkers} from './markers.mjs'
 import {buildIndex} from "./bot-index.mjs"
 import {dossiers,stats} from './dossiers.mjs'
 import {readFile,mkdir,cp,writeFile} from 'node:fs/promises'
@@ -8,7 +9,12 @@ await cp('mini',out,{recursive:true})
 const guide=JSON.parse(await readFile('Goals.json'))
 const names={'54cb50c76803fa8b248b4571':'Прапор','54cb57776803fa99248b456e':'Терапевт','579dc571d53a0658a154fbec':'Скупщик','58330581ace78e27b8b10cee':'Лыжник','5935c25fb3acc3127c3d8cd9':'Миротворец','5a7c2eca46aef81a7ca2145d':'Механик','5ac3b934156ae10c4430e83c':'Барахольщик','5c0647fdd443bc2504c2d371':'Егерь'}
 for(const mode of ['regular','pve','pvp-season']){
- const read=path=>JSON.parse(execFileSync('curl',['--max-time','60','--retry','3','--compressed','-fsSL','https://json.tarkov.dev/'+mode+'/'+path],{maxBuffer:100000000})).data
+ const cache=new Map()
+ const read=path=>{if(cache.has(path))return cache.get(path)
+ const data=JSON.parse(execFileSync('curl',['--max-time','60','--retry','3','--compressed','-fsSL','https://json.tarkov.dev/'+mode+'/'+path],{maxBuffer:100000000})).data
+ if(['maps','maps_ru','tasks','tasks_ru'].includes(path))cache.set(path,data)
+ return data}
+ await writeMarkers(read,out,mode)
  const {items,itemCategories}=read('items'),ru=read('items_ru'),en=read('items_en'),{prices}=read('prices')
  const rows=[]
  for(const i of Object.values(items)){
