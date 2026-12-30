@@ -109,25 +109,42 @@ function setupPins(view,model,slug,signal){
   save('mapTypes',[...selected]);filter()
  }
  function choose(g){list=g.pins;group()}
- function paint(project,floor){
+ function nearby(p,base){
+  const [width,height]=placeDistances[base]
+  const radius=base==='factory'?16:base==='the-lab'?23:55
+  const distance=row=>Math.hypot((row[0]-p[0])*width,(row[1]-p[1])*height)/100000
+  const near=rows.filter(row=>distance(row)<=radius).sort((a,b)=>distance(a)-distance(b))
+  list=near
+  if(!list.length){show(p[3],'<p>В радиусе около '+radius+' м меток нет.</p>');return}
+  const categories=Object.keys(kinds).filter(k=>near.some(row=>row[3]===k))
+  show(p[3],'<small>В радиусе около '+radius+' м · все этажи</small><div class="choices nearby">'+categories.map(k=>'<button data-around="'+k+'" style="--ink:'+kinds[k][1]+'">'+symbol(k)+esc(kinds[k][0])+'<small>'+near.filter(row=>row[3]===k).length+'</small></button>').join('')+'</div>')
+  for(const b of sheet.querySelectorAll('[data-around]'))b.onclick=()=>{
+   list=near.filter(row=>row[3]===b.dataset.around)
+   group()
+  }
+ }
+ const guide=placeGuide({host,view,model,slug,signal,show,close,sheet,nearby})
+ function paint(project,floor,scale){
   if(activeFloor!==floor){activeFloor=floor;close()}
   groups=[]
   const w=view.clientWidth,h=view.clientHeight,top=model.layers.length>1?77:17
-  const grid=new Map()
+  const grid=new Map(),cell=scale<1.35?55:44
   for(const p of visible){
    if(floor!=='all'&&p[2]!==+floor&&!(floor==='1'&&!p[2]&&['customs','shoreline','streets-of-tarkov','ground-zero','ground-zero-21'].includes(slug)))continue
    const pt=project(p),x=Math.round((pt.x+1)*w/2),y=Math.round((1-pt.y)*h/2)
    if(x<8||x>w-8||y<top||y>h-68)continue
-   const a=Math.floor(x/44),b=Math.floor(y/44)
+   if((x<153&&y<top+54)||(scale>=1.65&&h>=330&&x>w-127&&y<top+108))continue
+   const a=Math.floor(x/cell),b=Math.floor(y/cell)
    let found
    for(let i=a-1;i<=a+1&&!found;i++)for(let j=b-1;j<=b+1;j++){
     const near=grid.get(i*10000+j)
-    if(near&&Math.abs(near.x-x)<44&&Math.abs(near.y-y)<44){found=near;break}
+    if(near&&Math.abs(near.x-x)<cell&&Math.abs(near.y-y)<cell){found=near;break}
    }
    if(found){found.pins.push(p);continue}
    const entry={x,y,pins:[p]}
    groups.push(entry);grid.set(a*10000+b,entry)
   }
+  guide.paint(project,floor,scale,groups,w,h)
   while(dots.children.length>groups.length)dots.lastChild.remove()
   groups.forEach(({x,y,pins},i)=>{
    let dot=dots.children[i]
@@ -143,14 +160,15 @@ function setupPins(view,model,slug,signal){
     dot.setAttribute('aria-label',n>1?'Группа · '+n:pins[0][4])
     dot.innerHTML=symbol(k)+(n>1?'<b>'+n+'</b>':'')
    }
-   dot.style.transform='translate('+x+'px,'+y+'px)'
+   dot.style.transform='translate('+x+'px,'+y+'px) scale('+(scale<1.6?.79:1)+')'
   })
  }
  function tap(x,y){
   if(!sheet.hidden){close();return true}
+  if(guide.tap(x,y))return true
   const hit=groups.find(g=>Math.abs(g.x-x)<=22&&Math.abs(g.y-y)<=22)
   if(hit)choose(hit)
-  return !!hit
+  return !!hit||guide.anchor(x,y)
  }
  async function load(){
   layers.textContent='Метки…'

@@ -6,7 +6,7 @@ const levels={
  Ground_Level:[0,'Земля'],Ground_Floor:[0,'1 этаж'],First_Level:[0,'1 этаж'],Second_Level:[1,'2 этаж'],
  First_Floor:[1,'1 этаж'],Second_Floor:[2,'2 этаж'],Third_Floor:[3,'3 этаж'],Fourth_Floor:[4,'4 этаж'],Fifth_Floor:[5,'5 этаж']
 }
-function geometry(paths,group,step,lab){
+function geometry(paths,group,step,lab,storey){
  const buckets=new Map()
  function add(key,shape){
   if(!buckets.has(key))buckets.set(key,[])
@@ -24,38 +24,62 @@ function geometry(paths,group,step,lab){
    }
    continue
   }
-  const key=node.closest('[id^=Structure-]')?'slab':lab?(node.closest('[id^="Rooms"]')?'room':null):
+  const key=node.closest('[id^="3s-"]')&&node.closest('.floor')&&!node.closest('.locked')?'dorm3':
+   node.closest('[id^="2s-"]')&&node.closest('.floor')&&!node.closest('.locked')?'dorm2':
+   node.closest('[id^=Structure-]')?'slab':lab?(node.closest('[id^="Rooms"]')?'room':null):
    ['stairs','locked','building','floor','rock','trees','structure'].find(k=>node.closest('.'+k))
   if(!key||path.userData.style.fill==='none')continue
   for(const s of SVGLoader.createShapes(path))add(key,s)
  }
  const palette={
-  slab:[.055,0x715b46],building:[.86,0xe4c49b],structure:[.68,0xb0a38c],rock:[.29,0x899090],trees:[.17,0x486658],
-  stairs:[.24,0xffac43],locked:[.22,0xe98e5d],floor:[.12,0xbac7c8],room:[.38,0xc0ad94],wall:[.72,0xf5d2a3]
+  dorm3:[.15,0xc48557],dorm2:[.15,0x88afba],slab:[.055,0x715b46],building:[.93,0xd6c6a9],structure:[.68,0xb0a38c],rock:[.29,0x858277],trees:[.17,0x405e4e],
+  stairs:[.24,0xff9633],locked:[.22,0xe98e5d],floor:[.12,0xd2cabb],room:[.38,0xc0ad94],wall:[.72,0xf5d2a3]
  }
  for(const [key,shapes] of buckets){
   const [ratio,color]=palette[key]
   const height=step*ratio
   const mesh=new T.ExtrudeGeometry(shapes,{depth:height,bevelEnabled:false,curveSegments:3})
   mesh.rotateX(Math.PI/2).translate(0,height,0)
-  const obj=new T.Mesh(mesh,new T.MeshLambertMaterial({color,flatShading:true,side:T.DoubleSide}))
+  // Keep the floor plan legible in isolation. In overview extend upper slabs to the storey beneath.
+  const stacked=storey>0&&!lab&&(key==='floor'||key==='slab'||key.startsWith('dorm'))
+  const solid=['building','wall','structure','room','floor','slab','dorm2','dorm3'].includes(key)
+  // Single draw call per material family, with separate roof and facade tones.
+  const positions=mesh.getAttribute('position'),normals=mesh.getAttribute('normal')
+  const colors=new Float32Array(positions.count*3)
+  const roof=new T.Color(color),side=new T.Color(solid?0x897e70:color)
+  for(let i=0;i<positions.count;i++)(Math.abs(normals.getY(i))>.9?roof:side).toArray(colors,i*3)
+  mesh.setAttribute('color',new T.BufferAttribute(colors,3));mesh.clearGroups()
+  const obj=new T.Mesh(mesh,new T.MeshLambertMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide}))
+  obj.castShadow=true;obj.receiveShadow=false
+  if(stacked)obj.userData.stack=height
   group.add(obj)
-  if(key!=='trees'&&key!=='rock')obj.add(new T.LineSegments(new T.EdgesGeometry(mesh,35),new T.LineBasicMaterial({color:0x292a28,transparent:true,opacity:.6})))
+  if(key!=='trees'&&key!=='rock')obj.add(new T.LineSegments(new T.EdgesGeometry(mesh,35),new T.LineBasicMaterial({color:0x292a28,transparent:true,opacity:.46})))
  }
 }
-async function terrain(svg,w,h,id,height=0){
- const size=Math.min(3072,Math.max(1536,Math.round(Math.max(w,h)*2)))
+async function terrain(svg,w,h,id,height=0,thumbnail=false){
+ const size=thumbnail?252:Math.min(3072,Math.max(1536,Math.round(Math.max(w,h)*2)))
  const unit=size/Math.max(w,h)
  svg.setAttribute('width',Math.round(w*unit));svg.setAttribute('height',Math.round(h*unit))
  for(const el of svg.querySelectorAll('svg > g'))if(el.id!==id)el.remove()
+ if(id==='Ground_Level'){
+  const style=svg.querySelector('style')
+  style.textContent+=`
+   .trees{fill:#385344}.land{fill:#566252}.cement{fill:#96988b}.water{fill:#285569}
+   .rock{fill:#86857a}.tarmac{fill:#596064}.road_tarmac{stroke:#ada99a}
+   .gravel{fill:#8c7658}.road_gravel{stroke:#aa916f}.fence{stroke:#c0bba4}
+   .map_border{stroke:#172324}.powerline{stroke:#deb270}.danger{fill-opacity:.28}`
+ }
  const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}))
  try{
   const img=new Image()
   img.src=url
   await img.decode()
+  if(thumbnail)return img
   const map=new T.Texture(img)
   map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true
-  const plane=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,alphaTest:.1}))
+  const surface=id==='Ground_Level'?new T.MeshLambertMaterial({map,alphaTest:.1}):new T.MeshBasicMaterial({map,alphaTest:.1})
+  const plane=new T.Mesh(new T.PlaneGeometry(w,h),surface)
+  plane.receiveShadow=true
   plane.rotation.x=-Math.PI/2;plane.position.set(w/2,height,h/2)
   return plane
  }finally{URL.revokeObjectURL(url)}
@@ -75,22 +99,32 @@ export async function mount(view,file,signal,changed){
   const [index,label]=levels[layer.id]
   const group=new T.Group()
   group.position.set(-w/2,(file==='Factory'&&index>0?index-1:index)*step,-h/2)
-  geometry(paths.filter(p=>layer.contains(p.userData.node)),group,step,file==='Labs')
+  geometry(paths.filter(p=>layer.contains(p.userData.node)),group,step,file==='Labs',index)
   if(layer.id==='Ground_Level'||file==='Labs'){
    group.add(await terrain(xml.cloneNode(true),w,h,layer.id,file==='Labs'?step*.385:0))
   }
   signal.throwIfAborted()
-  layers.push({index,label,group})
+  layers.push({index,label,group,id:layer.id})
   scene.add(group)
  }
  layers.sort((a,b)=>a.index-b.index)
- const light=new T.DirectionalLight(0xffebcc,2.1)
- light.position.set(-.6,1,.32)
- scene.add(light,new T.HemisphereLight(0xeaf5ff,0xaab4c8,1.55))
- const grid=new T.GridHelper(span*3,90,0x53514b,0x323837)
+ const light=new T.DirectionalLight(0xffeddb,2.45)
+ light.position.set(-span,span*.95,span*.48)
+ light.castShadow=true
+ const edge=span*.74
+ Object.assign(light.shadow.camera,{left:-edge,right:edge,top:edge,bottom:-edge,near:span*.3,far:span*3})
+ light.shadow.camera.updateProjectionMatrix()
+ light.shadow.mapSize.set(2048,2048)
+ light.shadow.bias=-.00015;light.shadow.normalBias=step*.018
+ scene.add(light,new T.HemisphereLight(0xeaf5ff,0x939fa9,1.42))
+ const grid=new T.GridHelper(span*3,66,0x414844,0x303b37)
+ grid.material.transparent=true;grid.material.opacity=.29
  grid.position.y=-step*1.12
  scene.add(grid)
  const renderer=new T.WebGLRenderer({antialias:true,alpha:true})
+ renderer.shadowMap.enabled=true
+ renderer.shadowMap.type=T.PCFShadowMap
+ renderer.shadowMap.autoUpdate=false
  const canvas=renderer.domElement
  canvas.setAttribute('aria-label','Объёмная схема. Сдвиг одним пальцем, масштаб двумя. Для наклона включите вращение.')
  view.prepend(canvas)
@@ -112,10 +146,49 @@ export async function mount(view,file,signal,changed){
   const offset=file==='Factory'&&y>0?y-1:y
   return vec.set((u/100000-.5)*w,step*(offset+.35),(v/100000-.5)*h).project(camera)
  }
+ const thumbnails=new Map()
+ async function thumbnail(index){
+  const layer=layers.find(l=>l.index===index)
+  if(!layer)return
+  if(!thumbnails.has(index))thumbnails.set(index,terrain(xml.cloneNode(true),w,h,layer.id,0,true))
+  return thumbnails.get(index)
+ }
+ function footprint(){
+  const direction=camera.getWorldDirection(new T.Vector3())
+  const ground=layers.find(l=>l.index===Number(selected))?.group.position.y||0
+  return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([x,y])=>{
+   const point=new T.Vector3(x,y,0).unproject(camera)
+   point.addScaledVector(direction,(ground-point.y)/direction.y)
+   return [.5+point.x/w,.5+point.z/h]
+  })
+ }
  function markers(paint,tap){
   paintPins=paint;onTap=tap;draw()
  }
+ let travel
+ function stopTravel(){cancelAnimationFrame(travel)}
+ orbit.addEventListener('start',stopTravel)
+ function visit(pin,scale){
+  stopTravel()
+  const origin=orbit.target.clone(),from=camera.zoom,begin=performance.now()
+  const dest=project(pin).unproject(camera).clone()
+  const end=Math.min(orbit.maxZoom,unit*scale)
+  const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:480
+  function move(now){
+   if(signal.aborted)return
+   const t=duration?Math.min(1,(now-begin)/duration):1
+   const ease=t*t*(3-2*t)
+   camera.position.sub(orbit.target)
+   orbit.target.lerpVectors(origin,dest,ease)
+   camera.position.add(orbit.target)
+   camera.zoom=from*(end/from)**ease
+   camera.updateProjectionMatrix();orbit.update();draw()
+   if(t<1)travel=requestAnimationFrame(move)
+  }
+  move(begin)
+ }
  function focus(pin){
+  stopTravel()
   project(pin)
   const move=vec.unproject(camera).sub(orbit.target)
   orbit.target.add(move);camera.position.add(move);orbit.update();zoom(2)
@@ -125,14 +198,15 @@ export async function mount(view,file,signal,changed){
   frame=requestAnimationFrame(()=>{
    frame=0
    renderer.render(scene,camera)
-   paintPins?.(project,selected)
+   paintPins?.(project,selected,camera.zoom/unit)
    changed(Math.round(camera.zoom/unit*100),orbit.getAzimuthalAngle())
   })
  }
  function reset(top=false){
+  stopTravel()
   orbit.target.copy(center)
   const sideways=!top&&size.x>size.z*1.35&&view.clientHeight>view.clientWidth*1.2
-  const offset=top?new T.Vector3(0,1,.01):sideways?new T.Vector3(.95,.83,.17):new T.Vector3(.23,.83,.95)
+  const offset=top?new T.Vector3(0,1,.01):sideways?new T.Vector3(.82,1,.055):new T.Vector3(.10,1,.76)
   camera.position.copy(center).add(offset.normalize().multiplyScalar(span*3))
   measure()
   camera.zoom=unit;camera.updateProjectionMatrix();orbit.update();draw()
@@ -160,12 +234,21 @@ export async function mount(view,file,signal,changed){
   const box=new T.Box3()
   for(const {group,index} of layers){
    group.visible=id==='all'?index>=0:String(index)===id
+   for(const mesh of group.children){
+    const thickness=mesh.userData.stack
+    if(!thickness)continue
+    const depth=id==='all'?step*.98:0
+    mesh.scale.y=1+depth/thickness
+    mesh.position.y=-depth
+   }
    if(group.visible)box.expandByObject(group)
   }
+  renderer.shadowMap.needsUpdate=true
   box.getCenter(center);box.getSize(size)
   reset();resize()
  }
  function zoom(factor){
+  stopTravel()
   camera.zoom=T.MathUtils.clamp(camera.zoom*factor,orbit.minZoom,orbit.maxZoom)
   camera.updateProjectionMatrix();draw()
  }
@@ -192,10 +275,10 @@ export async function mount(view,file,signal,changed){
  },{signal})
  const observer=new ResizeObserver(resize);observer.observe(view)
  signal.addEventListener('abort',()=>{
-  cancelAnimationFrame(frame);observer.disconnect();orbit.dispose()
-  scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
+  stopTravel();light.shadow.dispose();cancelAnimationFrame(frame);observer.disconnect();orbit.dispose()
+  scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose()})
   renderer.dispose();renderer.forceContextLoss();canvas.remove()
  },{once:true})
  select('all')
- return {select,reset,zoom,rotate,turn,markers,draw,focus,layers:layers.map(({index,label})=>[String(index),label])}
+ return {footprint,thumbnail,visit,select,reset,zoom,rotate,turn,markers,draw,focus,layers:layers.map(({index,label})=>[String(index),label])}
 }
