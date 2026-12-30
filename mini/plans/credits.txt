@@ -10,3 +10,8 @@ Landmark reference positions and English labels: Tarkov.dev contributors
 https://github.com/the-hideout/tarkov-dev/blob/main/src/data/maps.json
 Adaptations: Russian labels, search aliases, normalized coordinates, floor assignments
 and additional visual landmarks for Terminal and Customs.
+
+Approximate surface interpolation: Tarkov.dev regular map spawn coordinates
+https://json.tarkov.dev/regular/maps
+The relief is estimated from sampled elevations. Trees, rocks, facades, roof
+features and lighting are illustrative. This is not a map of live game objects.

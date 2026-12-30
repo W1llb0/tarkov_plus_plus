@@ -133,7 +133,7 @@ function setupPins(view,model,slug,signal){
    if(floor!=='all'&&p[2]!==+floor&&!(floor==='1'&&!p[2]&&['customs','shoreline','streets-of-tarkov','ground-zero','ground-zero-21'].includes(slug)))continue
    const pt=project(p),x=Math.round((pt.x+1)*w/2),y=Math.round((1-pt.y)*h/2)
    if(x<8||x>w-8||y<top||y>h-68)continue
-   if((x<153&&y<top+54)||(scale>=1.65&&h>=330&&x>w-127&&y<top+108))continue
+   if((x<210&&y<top+54)||(scale>=1.65&&h>=330&&x>w-127&&y<top+108))continue
    const a=Math.floor(x/cell),b=Math.floor(y/cell)
    let found
    for(let i=a-1;i<=a+1&&!found;i++)for(let j=b-1;j<=b+1;j++){
@@ -165,6 +165,7 @@ function setupPins(view,model,slug,signal){
  }
  function tap(x,y){
   if(!sheet.hidden){close();return true}
+  if(host.classList.contains('clean'))return false
   if(guide.tap(x,y))return true
   const hit=groups.find(g=>Math.abs(g.x-x)<=22&&Math.abs(g.y-y)<=22)
   if(hit)choose(hit)

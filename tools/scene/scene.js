@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {makeRelief,noiseMap,finish,woodland,infrastructure} from './landscape.js'
+import survey from '../../mini/plans/heights.json'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {SVGLoader} from 'three/addons/loaders/SVGLoader.js'
 const levels={
@@ -6,7 +8,7 @@ const levels={
  Ground_Level:[0,'Земля'],Ground_Floor:[0,'1 этаж'],First_Level:[0,'1 этаж'],Second_Level:[1,'2 этаж'],
  First_Floor:[1,'1 этаж'],Second_Floor:[2,'2 этаж'],Third_Floor:[3,'3 этаж'],Fourth_Floor:[4,'4 этаж'],Fifth_Floor:[5,'5 этаж']
 }
-function geometry(paths,group,step,lab,storey){
+function geometry(paths,group,step,lab,storey,file,w,h){
  const buckets=new Map()
  function add(key,shape){
   if(!buckets.has(key))buckets.set(key,[])
@@ -47,10 +49,23 @@ function geometry(paths,group,step,lab,storey){
   const positions=mesh.getAttribute('position'),normals=mesh.getAttribute('normal')
   const colors=new Float32Array(positions.count*3)
   const roof=new T.Color(color),side=new T.Color(solid?0x897e70:color)
-  for(let i=0;i<positions.count;i++)(Math.abs(normals.getY(i))>.9?roof:side).toArray(colors,i*3)
+  const tiles=[0x9b9b8b,0x697771,0x92877a,0x998e7c,0x7d8380,0x8b7b68,0xacaca4]
+  const masonry=[0x9a806d,0xb0a690,0x9d8a76,0xbfb5a6,0x938271,0x996c54]
+  const exterior=storey===0&&key==='building'&&!lab&&file!=='Factory'
+  for(let j=0;j<mesh.groups.length;j++){
+   const {start,count}=mesh.groups[j]
+   if(exterior&&j%2===0&&count){
+    const x=positions.getX(start),z=positions.getZ(start)
+    const seed=Math.abs(Math.round(x*157+z*79))
+    const red=file==='Customs'&&Math.hypot(x/w-.853,z/h-.346)<.061
+    roof.set(red?0x9a4734:tiles[seed%tiles.length])
+    side.set(red?0xb14830:masonry[seed%masonry.length])
+   }
+   for(let i=start;i<start+count;i++)(Math.abs(normals.getY(i))>.9?roof:side).toArray(colors,i*3)
+  }
   mesh.setAttribute('color',new T.BufferAttribute(colors,3));mesh.clearGroups()
   const obj=new T.Mesh(mesh,new T.MeshLambertMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide}))
-  obj.castShadow=true;obj.receiveShadow=false
+  obj.castShadow=true;obj.receiveShadow=false;obj.userData.kind=key
   if(stacked)obj.userData.stack=height
   group.add(obj)
   if(key!=='trees'&&key!=='rock')obj.add(new T.LineSegments(new T.EdgesGeometry(mesh,35),new T.LineBasicMaterial({color:0x292a28,transparent:true,opacity:.46})))
@@ -62,10 +77,16 @@ async function terrain(svg,w,h,id,height=0,thumbnail=false){
  svg.setAttribute('width',Math.round(w*unit));svg.setAttribute('height',Math.round(h*unit))
  for(const el of svg.querySelectorAll('svg > g'))if(el.id!==id)el.remove()
  if(id==='Ground_Level'){
+  for(const road of svg.querySelectorAll('g.road_tarmac')){
+   const stripe=road.cloneNode(true)
+   stripe.removeAttribute('id')
+   stripe.setAttribute('style','stroke:#ded6bc;stroke-width:0.35;stroke-dasharray:3 4;opacity:.76;fill:none')
+   road.after(stripe)
+  }
   const style=svg.querySelector('style')
   style.textContent+=`
    .trees{fill:#385344}.land{fill:#566252}.cement{fill:#96988b}.water{fill:#285569}
-   .rock{fill:#86857a}.tarmac{fill:#596064}.road_tarmac{stroke:#ada99a}
+   .rock{fill:#86857a}.tarmac{fill:#596064}.road_tarmac{stroke:#76766f}
    .gravel{fill:#8c7658}.road_gravel{stroke:#aa916f}.fence{stroke:#c0bba4}
    .map_border{stroke:#172324}.powerline{stroke:#deb270}.danger{fill-opacity:.28}`
  }
@@ -78,7 +99,9 @@ async function terrain(svg,w,h,id,height=0,thumbnail=false){
   const map=new T.Texture(img)
   map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true
   const surface=id==='Ground_Level'?new T.MeshLambertMaterial({map,alphaTest:.1}):new T.MeshBasicMaterial({map,alphaTest:.1})
-  const plane=new T.Mesh(new T.PlaneGeometry(w,h),surface)
+  const segments=id==='Ground_Level'?144:1
+  const plane=new T.Mesh(new T.PlaneGeometry(w,h,segments,segments),surface)
+  plane.userData.kind=id==='Ground_Level'?'terrain':'indoor'
   plane.receiveShadow=true
   plane.rotation.x=-Math.PI/2;plane.position.set(w/2,height,h/2)
   return plane
@@ -94,20 +117,91 @@ export async function mount(view,file,signal,changed){
  const span=Math.max(w,h),step=file==='Factory'?3.6:file==='Labs'?22:Math.max(5,span*.009)
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,span*10)
  const layers=[]
+ const groundAt=makeRelief(file,w,h,survey)
+ const noise=noiseMap()
+ const outside=file!=='Factory'&&file!=='Labs'
+ let natural=true
+ const additions=new T.Group()
  for(const layer of xml.children){
   if(!levels[layer.id])continue
   const [index,label]=levels[layer.id]
   const group=new T.Group()
   group.position.set(-w/2,(file==='Factory'&&index>0?index-1:index)*step,-h/2)
-  geometry(paths.filter(p=>layer.contains(p.userData.node)),group,step,file==='Labs',index)
+  geometry(paths.filter(p=>layer.contains(p.userData.node)),group,step,file==='Labs',index,file,w,h)
   if(layer.id==='Ground_Level'||file==='Labs'){
    group.add(await terrain(xml.cloneNode(true),w,h,layer.id,file==='Labs'?step*.385:0))
+  }
+  if(layer.id==='Ground_Level'){
+   const ground=group.children.find(mesh=>mesh.userData.kind==='terrain')
+   const source=ground.material.map.image
+   additions.add(woodland(file,w,h,source,groundAt))
+   additions.add(infrastructure(file,paths.filter(p=>layer.contains(p.userData.node)),w,h,groundAt,step))
+   group.add(additions)
   }
   signal.throwIfAborted()
   layers.push({index,label,group,id:layer.id})
   scene.add(group)
  }
  layers.sort((a,b)=>a.index-b.index)
+ // The data view reuses the same meshes. Elevation is applied once per mode
+ // switch to positions and outlines, never on a camera frame.
+ for(const {group} of layers)for(const obj of group.children){
+  const k=obj.userData.kind
+  if(!k||k==='indoor')continue
+  if(['terrain','building','structure','floor','dorm2','dorm3','wall','room','slab'].includes(k)){
+   obj.userData.simple=obj.material
+   obj.userData.detailed=finish(obj.material.clone(),k==='terrain'?'ground':'architecture',noise)
+  }
+  for(const part of [obj,...obj.children]){
+   const arr=part.geometry.attributes.position
+   if(survey[file]&&index>=0)part.userData.initial=arr.array.slice()
+  }
+ }
+ function updateDetail(){
+  const lifted=natural&&(selected==='all'||selected==='0')
+  additions.visible=lifted
+  for(const {group,index} of layers)for(const obj of group.children){
+   const k=obj.userData.kind
+   if(!k||k==='indoor')continue
+   const isGround=k==='terrain'
+   obj.visible=k!=='trees'||!lifted
+   if(obj.userData.simple)obj.material=natural?obj.userData.detailed:obj.userData.simple
+   for(const part of [obj,...obj.children]){
+    const arr=part.geometry.attributes.position
+    if(!part.userData.initial)continue
+    const changed=lifted
+    if(part.userData.lifted===changed)continue
+    part.userData.lifted=changed
+    arr.array.set(part.userData.initial)
+    if(changed)for(let i=0;i<arr.count;i++){
+     if(isGround)arr.setZ(i,groundAt(arr.getX(i)+w/2,h/2-arr.getY(i)))
+     else arr.setY(i,arr.getY(i)+groundAt(arr.getX(i),arr.getZ(i))/obj.scale.y)
+    }
+    arr.needsUpdate=true
+    if(isGround)part.geometry.computeVertexNormals()
+    part.geometry.computeBoundingBox();part.geometry.computeBoundingSphere()
+   }
+  }
+  renderer.shadowMap.needsUpdate=true
+ }
+ function landscape(enabled){
+  if(natural===enabled)return
+  stopTravel()
+  const delta=(enabled?1:-1)*groundAt(orbit.target.x+w/2,orbit.target.z+h/2)
+  if(selected==='all'||selected==='0'){
+   camera.position.y+=delta
+   orbit.target.y+=delta
+  }
+  natural=enabled;updateDetail();orbit.update();draw()
+ }
+ function sunset(on){
+  light.position.set(-span,span*(on ? .43 : .95),span*(on ? -.6 : .48))
+  light.color.set(on?0xffba79:0xffeddb);light.intensity=on?3.15:2.45
+  sky.intensity=on?1.12:1.42
+  sky.color.set(on?0xbdd5f6:0xeaf5ff)
+  renderer.shadowMap.needsUpdate=true
+  draw()
+ }
  const light=new T.DirectionalLight(0xffeddb,2.45)
  light.position.set(-span,span*.95,span*.48)
  light.castShadow=true
@@ -116,7 +210,8 @@ export async function mount(view,file,signal,changed){
  light.shadow.camera.updateProjectionMatrix()
  light.shadow.mapSize.set(2048,2048)
  light.shadow.bias=-.00015;light.shadow.normalBias=step*.018
- scene.add(light,new T.HemisphereLight(0xeaf5ff,0x939fa9,1.42))
+ const sky=new T.HemisphereLight(0xeaf5ff,0x939fa9,1.42)
+ scene.add(light,sky)
  const grid=new T.GridHelper(span*3,66,0x414844,0x303b37)
  grid.material.transparent=true;grid.material.opacity=.29
  grid.position.y=-step*1.12
@@ -140,11 +235,45 @@ export async function mount(view,file,signal,changed){
  }
  turn(false)
  const vec=new T.Vector3()
- function project(pin){
+ const aerial=new T.PerspectiveCamera(36,1,.4,span*14)
+ let display=camera
+ const look=new T.Vector3(),axis=new T.Vector3()
+ // Keep the orthographic controls as a stable reference. At close zoom a
+ // perspective lens follows the point under the centre of the viewport.
+ function updateLens(){
+  const ratio=camera.zoom/unit
+  const factor=T.MathUtils.smoothstep(ratio,1,2.4)
+  if(!natural||!outside||selected!=='all'||factor<.04||orbit.getPolarAngle()<.06){
+   display=camera;return
+  }
+  display=aerial
+  camera.getWorldDirection(axis)
+  look.copy(orbit.target)
+  for(let i=0;i<3;i++){
+   const altitude=groundAt(look.x+w/2,look.z+h/2)+step*.35
+   look.addScaledVector(axis,(altitude-look.y)/axis.y)
+  }
+  const visibleHeight=(camera.top-camera.bottom)/camera.zoom
+  const spread=Math.min(.35*factor,visibleHeight/(step*9),-axis.y*.81)
+  const distance=visibleHeight/(2*spread)
+  aerial.fov=2*Math.atan(spread)*180/Math.PI
+  aerial.aspect=camera.right/camera.top
+  aerial.near=Math.max(.15,distance*.001);aerial.far=distance+span*4
+  aerial.position.copy(look).addScaledVector(axis,-distance)
+  aerial.quaternion.copy(camera.quaternion)
+  aerial.updateProjectionMatrix();aerial.updateMatrixWorld()
+ }
+ function world(pin){
   const [u,v,level]=pin
   const y=level<0&&selected==='all'?0:level
   const offset=file==='Factory'&&y>0?y-1:y
-  return vec.set((u/100000-.5)*w,step*(offset+.35),(v/100000-.5)*h).project(camera)
+  const alt=natural&&(selected==='all'||selected==='0')?groundAt(u*w/100000,v*h/100000):0
+  return vec.set((u/100000-.5)*w,alt+step*(offset+.35),(v/100000-.5)*h)
+ }
+ function project(pin){
+  const pt=world(pin).project(display)
+  if(pt.z>1||pt.z< -1)pt.x=100
+  return pt
  }
  const thumbnails=new Map()
  async function thumbnail(index){
@@ -154,11 +283,15 @@ export async function mount(view,file,signal,changed){
   return thumbnails.get(index)
  }
  function footprint(){
-  const direction=camera.getWorldDirection(new T.Vector3())
+  const direction=display.getWorldDirection(new T.Vector3())
   const ground=layers.find(l=>l.index===Number(selected))?.group.position.y||0
   return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([x,y])=>{
-   const point=new T.Vector3(x,y,0).unproject(camera)
-   point.addScaledVector(direction,(ground-point.y)/direction.y)
+   const point=new T.Vector3(x,y,0).unproject(display)
+   if(display===aerial)direction.subVectors(point,aerial.position).normalize()
+   for(let i=0;i<2;i++){
+    const alt=natural&&(selected==='all'||selected==='0')?groundAt(point.x+w/2,point.z+h/2):0
+    point.addScaledVector(direction,(ground+alt-point.y)/direction.y)
+   }
    return [.5+point.x/w,.5+point.z/h]
   })
  }
@@ -171,7 +304,7 @@ export async function mount(view,file,signal,changed){
  function visit(pin,scale){
   stopTravel()
   const origin=orbit.target.clone(),from=camera.zoom,begin=performance.now()
-  const dest=project(pin).unproject(camera).clone()
+  const dest=world(pin).clone()
   const end=Math.min(orbit.maxZoom,unit*scale)
   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:480
   function move(now){
@@ -189,15 +322,15 @@ export async function mount(view,file,signal,changed){
  }
  function focus(pin){
   stopTravel()
-  project(pin)
-  const move=vec.unproject(camera).sub(orbit.target)
+  const move=world(pin).sub(orbit.target)
   orbit.target.add(move);camera.position.add(move);orbit.update();zoom(2)
  }
  function draw(){
   if(frame||signal.aborted)return
   frame=requestAnimationFrame(()=>{
    frame=0
-   renderer.render(scene,camera)
+   updateLens()
+   renderer.render(scene,display)
    paintPins?.(project,selected,camera.zoom/unit)
    changed(Math.round(camera.zoom/unit*100),orbit.getAzimuthalAngle())
   })
@@ -241,9 +374,9 @@ export async function mount(view,file,signal,changed){
     mesh.scale.y=1+depth/thickness
     mesh.position.y=-depth
    }
-   if(group.visible)box.expandByObject(group)
   }
-  renderer.shadowMap.needsUpdate=true
+  updateDetail()
+  for(const {group} of layers)if(group.visible)box.expandByObject(group)
   box.getCenter(center);box.getSize(size)
   reset();resize()
  }
@@ -268,17 +401,27 @@ export async function mount(view,file,signal,changed){
   if(tap&&t-tap.t<330&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<25){
    const r=canvas.getBoundingClientRect()
    const point=new T.Vector3(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height,0)
-   point.z=orbit.target.clone().project(camera).z
-   const move=point.unproject(camera).sub(orbit.target)
+   if(display===aerial){
+    point.unproject(aerial)
+    const ray=point.clone().sub(aerial.position).normalize()
+    for(let i=0;i<3;i++){
+     const y=groundAt(point.x+w/2,point.z+h/2)+step*.35
+     point.addScaledVector(ray,(y-point.y)/ray.y)
+    }
+   }else{
+    point.z=orbit.target.clone().project(camera).z
+    point.unproject(camera)
+   }
+   const move=point.sub(orbit.target)
    orbit.target.add(move);camera.position.add(move);orbit.update();zoom(2);tap=null
   }else tap={x:e.clientX,y:e.clientY,t}
  },{signal})
  const observer=new ResizeObserver(resize);observer.observe(view)
  signal.addEventListener('abort',()=>{
-  stopTravel();light.shadow.dispose();cancelAnimationFrame(frame);observer.disconnect();orbit.dispose()
-  scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose()})
+  noise.dispose();stopTravel();light.shadow.dispose();cancelAnimationFrame(frame);observer.disconnect();orbit.dispose()
+  scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.userData.simple?.dispose();o.userData.detailed?.dispose();o.geometry?.dispose();o.material?.map?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose()})
   renderer.dispose();renderer.forceContextLoss();canvas.remove()
  },{once:true})
  select('all')
- return {footprint,thumbnail,visit,select,reset,zoom,rotate,turn,markers,draw,focus,layers:layers.map(({index,label})=>[String(index),label])}
+ return {outside,sunset,landscape,footprint,thumbnail,visit,select,reset,zoom,rotate,turn,markers,draw,focus,layers:layers.map(({index,label})=>[String(index),label])}
 }

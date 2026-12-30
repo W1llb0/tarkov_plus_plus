@@ -39,6 +39,33 @@ function placeGuide({host,view,model,slug,signal,show,close,sheet,nearby}){
   pen.closePath();pen.fillStyle='#ffba7040';pen.fill()
   pen.lineWidth=4;pen.strokeStyle='#ffbf73';pen.stroke()
  }
+ const opts=document.createElement('button')
+ opts.className='displayMode';opts.textContent='Вид'
+ hud.querySelector('.placeTools').append(opts)
+ let detailed=read('mapRelief',true),evening=read('mapSunset',false),clean=false
+ model.landscape(detailed);model.sunset(evening)
+ function cleanView(value){
+  clean=value;host.classList.toggle('clean',value)
+  opts.textContent=value?'Вернуть':'Вид'
+  model.draw()
+ }
+ opts.onclick=()=>{
+  if(clean)return cleanView(false)
+  show('Вид карты','<div class="viewChoices">'+
+   '<button data-detail="1" aria-pressed="'+detailed+'">Объёмный вид<small>'+(model.outside?'Растительность, фасады и перспектива при приближении':'Текстуры стен и перекрытий')+'</small></button>'+
+   '<button data-detail="0" aria-pressed="'+!detailed+'">Схема<small>Минимум деталей для поиска проходов</small></button>'+
+   '<button data-light aria-pressed="'+evening+'">Вечерний свет<small>Низкое солнце и длинные тени</small></button>'+
+   '<button data-clean>Скрыть подписи и метки<small>Нажмите «Вернуть», чтобы снова их видеть</small></button></div>'+
+   '<small>Рельеф приблизительный. Деревья и детали построек декоративные.</small>')
+  for(const b of sheet.querySelectorAll('[data-detail]'))b.onclick=()=>{
+   detailed=b.dataset.detail==='1';save('mapRelief',detailed)
+   model.landscape(detailed);close()
+  }
+  sheet.querySelector('[data-light]').onclick=()=>{
+   evening=!evening;model.sunset(evening);save('mapSunset',evening);close()
+  }
+  sheet.querySelector('[data-clean]').onclick=()=>{cleanView(true);close()}
+ }
  const toggle=hud.querySelector('.names'),card=hud.querySelector('.selectedPlace')
  const multi=model.layers.length>1
  const floorText=p=>model.layers.find(([id])=>id===String(p[2]))?.[1]||''
@@ -104,10 +131,11 @@ function placeGuide({host,view,model,slug,signal,show,close,sheet,nearby}){
   }
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
   rects=[];anchors=[]
+  if(clean)return
   const top=multi?62:6
   const pad=scale<1.6?15:19
   const busy=groups.map(({x,y})=>[x-pad,y-pad-3,x+pad+5,y+pad])
-  busy.push([0,top,151,top+54])
+  busy.push([0,top,208,top+54])
   if(!inset.hidden)busy.push([w-120,top,w,top+105])
   const maxY=h-(active?130:73)
   ctx.textAlign='center';ctx.textBaseline='middle'
