@@ -145,7 +145,7 @@ export async function mount(view,file,signal,changed){
  layers.sort((a,b)=>a.index-b.index)
  // The data view reuses the same meshes. Elevation is applied once per mode
  // switch to positions and outlines, never on a camera frame.
- for(const {group} of layers)for(const obj of group.children){
+ for(const {group,index} of layers)for(const obj of group.children){
   const k=obj.userData.kind
   if(!k||k==='indoor')continue
   if(['terrain','building','structure','floor','dorm2','dorm3','wall','room','slab'].includes(k)){
