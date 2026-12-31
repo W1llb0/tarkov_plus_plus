@@ -104,7 +104,7 @@ partial class Dashboard:Form {
                     window.DrawToBitmap(buffer,new Rectangle(Point.Empty,window.Size));
                     buffer.Save(file+".png",System.Drawing.Imaging.ImageFormat.Png);
                 }
-                ToggleAtlas();atlas!.Verify();await atlas.VerifyShots();atlas.VerifySearch();Snap(atlas,"search");atlas.VerifyGoal();Snap(atlas,"atlas");atlas.VerifyHud(Snap);ToggleAtlas();
+                ToggleAtlas();atlas!.Verify();await atlas.VerifyShots();atlas.VerifySearch();Snap(atlas,"search");atlas.VerifyGoal();Snap(atlas,"atlas");atlas.VerifyHud(Snap);await atlas.VerifyFloors(Snap);ToggleAtlas();
                 var firstItem=(Item)results.SelectedItem!;
                 var wasSaved=prefs.Favorites.Contains(firstItem.Id);
                 if(!wasSaved)favorite.PerformClick();

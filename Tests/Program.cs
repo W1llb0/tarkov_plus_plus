@@ -1,4 +1,5 @@
 using System.Text.Json;
+LevelTests.Check();if(args.Contains("--levels"))return;
 await RaidShotTests.Run(); if(args.Contains("--shots"))return;
 await UpdateTests.Verify();
 if(args[0]=="--download"){

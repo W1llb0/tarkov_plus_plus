@@ -47,7 +47,7 @@ sealed partial class AtlasWindow {
         auto.Text=on?"Остановить авто":"Запустить авто";
         auto.ForeColor=on?Sand:Color.Aquamarine;
         plan.AutoSeconds=on?Seconds:0;
-        plan.Invalidate();
+        plan.DisplayLevel();
     }
     void StopAuto(string reason,bool error=false){
         if(!schedule.Running&&plan.AutoSeconds==0)return;
@@ -91,10 +91,14 @@ sealed partial class AtlasWindow {
         public int AutoSeconds;
         public string MapId="";
         Bitmap? field;
+        int fieldLevel=int.MinValue;
+        public string ChartKey=>Level==0?MapId:MapId+"_"+Level;
         Bitmap Field(){
-            if(field!=null)return field;
-            if(File.Exists(CustomPath(MapId))){
-                try{using var custom=Image.FromFile(CustomPath(MapId));return field=new Bitmap(custom);}
+            if(field!=null&&fieldLevel==Level)return field;
+            field?.Dispose();field=null;fieldLevel=Level;
+            var customPath=File.Exists(CustomPath(ChartKey))?CustomPath(ChartKey):CustomPath(MapId);
+            if(File.Exists(customPath)){
+                try{using var custom=Image.FromFile(customPath);return field=new Bitmap(custom);}
                 catch(Exception e) when(e is IOException or UnauthorizedAccessException or OutOfMemoryException or ArgumentException){}
             }
             using var stream=Asset(MapId+".jpg");

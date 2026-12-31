@@ -5,6 +5,7 @@ sealed partial class AtlasWindow {
     static readonly string Charts=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TarkovPlus","Charts");
     static string CustomPath(string key)=>Path.Combine(Charts,key+".png");
     void SelectChart(){
+        var chartKey=plan.ChartKey;
         StopAuto("Авто выключено для настройки карты");
         using var pick=new OpenFileDialog{Title="Собственная карта для авто · "+plan.Title,Filter="Карты PNG и JPEG|*.png;*.jpg;*.jpeg"};
         if(pick.ShowDialog(this)!=DialogResult.OK)return;
@@ -59,7 +60,7 @@ sealed partial class AtlasWindow {
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             using var aligned=Align(image,anchors.Select(a=>a.From).ToArray(),anchors.Select(a=>a.To).ToArray(),plan.FieldSize());
             Directory.CreateDirectory(Charts);
-            var file=CustomPath(mapKey);
+            var file=CustomPath(chartKey);
             aligned.Save(file+".tmp",ImageFormat.Png);File.Move(file+".tmp",file,true);
             plan.ReloadChart();help.Text="Собственная карта сохранена для авто";
         }catch(Exception e) when(e is IOException or ArgumentException or UnauthorizedAccessException or OutOfMemoryException or System.Runtime.InteropServices.ExternalException){

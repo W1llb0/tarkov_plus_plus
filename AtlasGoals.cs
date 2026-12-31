@@ -56,7 +56,7 @@ sealed partial class AtlasWindow {
     }
     public void VerifyGoal(){
         AcceptGoal();
-        if(!course.Visible||!course.Text.Contains("по прямой"))throw new Exception("Destination missing");
+        if(!course.Visible||course.Text.Length==0)throw new Exception("Destination missing");
     }
     void AcceptGoal(){
         if(matches.SelectedItem is not Destination d)return;
@@ -128,7 +128,7 @@ sealed partial class AtlasWindow {
             }
             UpdateCourse();Invalidate();
         }
-        void UpdateCourse()=>Course?.Invoke(goal==null?"":Fix is {} f?goal.Bearing(f):"Для направления сделай снимок в EFT");
+        void UpdateCourse()=>_=Rebuild();
         void PaintStop(Graphics g,RectangleF rect,List<RectangleF> occupied,Stop stop){
             var goal=stop.Place;
             bool selected=goal==this.goal;
@@ -157,7 +157,7 @@ sealed partial class AtlasWindow {
             }
             using var halo=new Pen(Color.FromArgb(195,17,18,16),5*k);
             using var path=new Pen(stop.Tint,2*k){DashPattern=[4,3]};
-            if(shot!=null&&selected){
+            if(shot!=null&&selected&&!Preview&&walk==null&&routeText!="Ищу проход…"){
                 g.DrawLine(halo,start,end);g.DrawLine(path,start,end);
             }
             var anchor=end;
@@ -176,6 +176,10 @@ sealed partial class AtlasWindow {
             g.DrawPolygon(outline,shape);g.FillPolygon(fill,shape);
 
             g.Restore(state);
+            if(goal.Floor!=Level){
+                string arrow=goal.Floor>Level?"↑":"↓";
+                TextRenderer.DrawText(g,arrow,Font,new Point((int)end.X+5,(int)end.Y-9),stop.Tint,Ink);
+            }
             if(Stops.Count>1){
                 g.FillEllipse(fill,end.X-8*k,end.Y-8*k,16*k,16*k);
                 TextRenderer.DrawText(g,stop.Number,Font,new Rectangle((int)(end.X-9*k),(int)(end.Y-9*k),(int)(18*k),(int)(18*k)),

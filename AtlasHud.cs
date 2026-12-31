@@ -53,11 +53,26 @@ sealed partial class AtlasWindow {
             hudMenu.Items.Add(item);
         }
         Layer("Двери","lock");Layer("Выходы","exit");Layer("Переходы и БТР","route");Layer("Питание","power");Layer("Опасные точки","danger");
+        var track=new ToolStripMenuItem("Записать путь");
+        hudMenu.Opening+=(_,_)=>track.Text=plan.Tracks?.Recording==true?"Сохранить путь":"Записать путь";
+        track.Click+=(_,_)=>{
+            if(plan.Tracks is not {} t)return;
+            if(t.Recording)help.Text=t.Finish()?"Путь сохранён на этом ПК":"Не удалось сохранить путь · нужно от двух точек";
+            else{
+                t.Begin();help.Text="Запись · снимки не реже 15 с и не дальше 7 м друг от друга";
+            }
+            plan.DisplayLevel();
+        };
+        hudMenu.Items.Add(track);
+        hudMenu.Items.Add("Очистить пути локации",null,(_,_)=>{
+            if(MessageBox.Show(this,"Удалить свои записанные пути этой локации?","Пути",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            if(plan.Tracks?.Clear()==true)_=plan.Rebuild();
+        });
         hudMenu.Items.Add("Своя карта для авто…",null,(_,_)=>SelectChart());
         hudMenu.Items.Add("Вернуть обзорную карту",null,(_,_)=>{
-            if(!File.Exists(CustomPath(mapKey)))return;
+            if(!File.Exists(CustomPath(plan.ChartKey)))return;
             if(MessageBox.Show(this,"Сбросить привязку для этой локации? Исходный файл сохранится.","Карта",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-            try{File.Delete(CustomPath(mapKey));plan.ReloadChart();}catch(Exception e) when(e is IOException or UnauthorizedAccessException){help.Text="Ошибка сброса карты";}
+            try{File.Delete(CustomPath(plan.ChartKey));plan.ReloadChart();}catch(Exception e) when(e is IOException or UnauthorizedAccessException){help.Text="Ошибка сброса карты";}
         });
         hudMenu.Items.Add("Сменить прозрачность",null,(_,_)=>Opacity=Opacity>.95?.78:Opacity>.7?.58:1);
         hudMenu.Items.Add("Скрыть   ·   Ctrl + Shift + M",null,(_,_)=>Hide());
@@ -164,7 +179,7 @@ sealed partial class AtlasWindow {
             using var brush=new SolidBrush(Color.White);
             using var pen=new Pen(Color.White,1.7f){LineJoin=LineJoin.Round};
             foreach(var d in Points.OrderBy(p=>p.Exit?0:p.Type=="danger"?2:1)){
-                if(Hidden.Contains(d.Type)||Stops.Any(s=>s.Place==d)||d.Type=="lock"&&zoom<2)continue;
+                if(d.Floor!=Level||Hidden.Contains(d.Type)||Stops.Any(s=>s.Place==d)||d.Type=="lock"&&zoom<2)continue;
                 float x=rect.X+d.U*rect.Width,y=rect.Y+d.V*rect.Height;
                 RectangleF hit=new(x-9*k,y-9*k,18*k,18*k);
                 if(!Fits(hit)||occupied.Any(o=>o.IntersectsWith(hit)))continue;
@@ -223,9 +238,9 @@ sealed partial class AtlasWindow {
             using var bold=new Font("Segoe UI",9,FontStyle.Bold);
             var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
             void Row(string s,Color c,int y,int w,Font f)=>TextRenderer.DrawText(g,s,f,new Rectangle((int)(11*k),top+(int)(y*k),w,(int)(22*k)),c,flags);
-            Row((AutoSeconds>0?$"Авто {AutoSeconds}с  /  ":"")+(goal?.Name??Title),accent.Color,1,Width-(int)(88*k),bold);
+            Row((Tracks?.Recording==true?"● ":"")+(Levels.Length>1?BuildingRoute.Label(Level,MapId)+" / ":"")+(AutoSeconds>0?$"Авто {AutoSeconds}с  /  ":"")+(goal?.Name??Title),accent.Color,1,Width-(int)(88*k),bold);
             string hint="Двойной щелчок — атлас";
-            if(goal!=null&&Fix is {} fix)hint=goal.Bearing(fix)+"  "+goal.Vertical(fix);
+            if(goal!=null&&Fix is {} fix)hint=Preview?"Просмотр · "+BuildingRoute.Label(Level,MapId):walk?.Hint??(goal.Bearing(fix)+"  "+goal.Vertical(fix));
             else if(shot is {} pos&&labels.Length>0&&map!=null){
                 var near=labels.MinBy(l=>MathF.Pow((l.X-pos.U)*map.Width,2)+MathF.Pow((l.Y-pos.V)*map.Height,2));
                 hint="Ориентир · "+near!.Name;

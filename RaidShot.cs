@@ -24,6 +24,31 @@ readonly record struct RaidShot(float X,float Z,float DX,float DZ,float Y=0){
         if(f.X*f.X+f.Z*f.Z<.00001f)return null;
         return new(V(2),V(4),f.X,f.Z,V(3));
     }
+    public static (float,float) Extents(string key){
+        var m=Maps.GetProperty(key);
+        var b=m.GetProperty("bounds");
+        var x=Math.Abs(b[1][0].GetSingle()-b[0][0].GetSingle());
+        var z=Math.Abs(b[1][1].GetSingle()-b[0][1].GetSingle());
+        return m.GetProperty("rotation").GetInt32()==90?(z,x):(x,z);
+    }
+    public int FloorAt(string key){
+        int level=0;
+        static bool Inside(float value,float a,float b)=>value>=Math.Min(a,b)&&value<=Math.Max(a,b);
+        foreach(var layer in Maps.GetProperty(key).GetProperty("layers").EnumerateArray()){
+            var range=layer[1];
+            if(Y<range[0].GetSingle()||Y>=range[1].GetSingle())continue;
+            var boxes=layer[2];
+            if(boxes.ValueKind!=JsonValueKind.Null){
+                bool match=false;
+                foreach(var box in boxes.EnumerateArray()){
+                    if(Inside(X,box[0][0].GetSingle(),box[1][0].GetSingle())&&Inside(Z,box[0][1].GetSingle(),box[1][1].GetSingle()))match=true;
+                }
+                if(!match)continue;
+            }
+            level=layer[0].GetInt32();
+        }
+        return level;
+    }
     // Same transforms as tools/markers.mjs. Project the forward vector into map space too.
     public (float U,float V,float DU,float DV)? Project(string key){
         var map=Maps.GetProperty(key);
