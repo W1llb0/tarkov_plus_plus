@@ -1,6 +1,8 @@
 # Tarkov++ · Price Check
 
-[Скачать TarkovPlus.exe для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/latest/download/TarkovPlus.exe)
+**[Скачать 0.6.1 Preview 2 для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/download/v0.6.1-preview.2/TarkovPlus.exe)** · Мини-карта и направление взгляда по PrtSc. [Как включить и как удаляются снимки](https://github.com/W1llb0/tarkov_plus_plus/releases/tag/v0.6.1-preview.2)
+
+[Скачать стабильную версию для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/latest/download/TarkovPlus.exe)
 
 Портативная тестовая версия для Windows 10 (2004 и новее) и Windows 11 x64. Распаковывать и устанавливать .NET отдельно не нужно. Файл без цифровой подписи. Для первого обновления нужен интернет.
 
