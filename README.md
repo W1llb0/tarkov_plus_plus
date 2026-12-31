@@ -1,6 +1,6 @@
 # Tarkov++ · Price Check
 
-**[Скачать 0.6.1 Preview 5 для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/download/v0.6.1-preview.5/TarkovPlus.exe)** · Круглая и квадратная мини-карта, слои меток и поиск целей. [Как включить и как удаляются снимки](https://github.com/W1llb0/tarkov_plus_plus/releases/tag/v0.6.1-preview.5)
+**[Скачать 0.6.1 Preview 6 для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/download/v0.6.1-preview.6/TarkovPlus.exe)** · Ручные снимки и экспериментальный авторежим с интервалом 1–30 с. [Как включить и как удаляются снимки](https://github.com/W1llb0/tarkov_plus_plus/releases/tag/v0.6.1-preview.6)
 
 [Скачать стабильную версию для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/latest/download/TarkovPlus.exe)
 
