@@ -40,6 +40,7 @@ sealed partial class AtlasWindow {
         sequence++;
     }
     void NavigationChanged(object? sender,EventArgs args){
+        StopAuto("Авто выключено");
         StopWatching();
         plan.ClearShot();
         if(!navigation.Checked)return;
@@ -58,21 +59,27 @@ sealed partial class AtlasWindow {
             watcher=new(dir,"*.png"){NotifyFilter=NotifyFilters.FileName,SynchronizingObject=this};
             watcher.Created+=async (_,e)=>{
                 if(token.IsCancellationRequested||existing.Contains(e.Name)||!active())return;
+                schedule.Received();
                 var now=DateTime.Now;
                 var shot=RaidShot.Parse(e.Name!,now);
                 if(!Visible)Show();
                 int current=++sequence;
                 plan.ClearShot();
-                if(shot==null){SetShape(0);help.Text="Формат имени неизвестен · снимок сохранён";return;}
+                if(shot==null){StopAuto("Неизвестный формат");SetShape(0);help.Text="Формат имени неизвестен · снимок сохранён";return;}
                 bool onMap=plan.ShowShot(shot.Value,mapKey,now);
-                if(!onMap)SetShape(0);
+                if(!onMap){StopAuto("Вне карты");SetShape(0);}
                 string status=onMap?$"{now:HH:mm:ss}   ·   Позиция на момент снимка":"Вне карты · проверь локацию";
                 help.Text=status;
+                cleaning++;
                 try{
                     bool removed=await RaidShot.RemoveNew(e.FullPath,start,token);
+                    if(!removed&&!token.IsCancellationRequested&&schedule.Running){
+                        StopAuto("PNG сохранён · авто остановлено",true);
+                        return;
+                    }
                     if(!token.IsCancellationRequested&&current==sequence)
                         help.Text=status+(removed?"   ·   PNG удалён":"   ·   PNG сохранён");
-                }catch(OperationCanceledException){}
+                }catch(OperationCanceledException){}finally{cleaning--;}
             };
             watcher.Error+=(_,_)=>{
                 if(token.IsCancellationRequested)return;

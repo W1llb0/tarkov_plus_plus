@@ -1,5 +1,25 @@
 static class RaidShotTests{
     public static async Task Run(){
+        for(int seconds=1;seconds<=30;seconds++){
+            var cycle=new ShotSchedule();
+            int ms=seconds*1000;
+            void Check(long t,bool ready,bool busy,ShotSchedule.Step expected){
+                if(cycle.Tick(t,seconds,ready,busy)!=expected)throw new Exception("Schedule "+seconds+" @ "+t);
+            }
+            Check(0,true,false,ShotSchedule.Step.Wait);
+            cycle.Start(0,seconds);
+            Check(ms-1,true,false,ShotSchedule.Step.Wait);
+            Check(ms,true,false,ShotSchedule.Step.Capture);
+            Check(ms+1500,true,false,ShotSchedule.Step.Wait);
+            cycle.Received();
+            Check(ms*2+2000,true,true,ShotSchedule.Step.Wait);
+            Check(ms*2+2100,false,false,ShotSchedule.Step.Wait);
+            Check(ms*2+2500,true,false,ShotSchedule.Step.Capture);
+            Check(ms*2+8500,true,false,ShotSchedule.Step.Timeout);
+            Check(ms*4+10000,true,false,ShotSchedule.Step.Wait);
+            cycle.Start(0,seconds);cycle.Stop();
+            Check(ms,true,false,ShotSchedule.Step.Wait);
+        }
         string suffix="_-55.45, 2.30, 102.73_0.00000, -0.85211, 0.00000, 0.52335_13.07 (0).png";
         var now=DateTime.Now;
         var name=now.ToString("yyyy-MM-dd'['HH-mm']'",System.Globalization.CultureInfo.InvariantCulture)+suffix;

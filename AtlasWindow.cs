@@ -41,7 +41,7 @@ sealed partial class AtlasWindow : Form {
         }
         Tool("−","Отдалить",()=>plan.Zoom(.75f));Tool("+","Приблизить",()=>plan.Zoom(1.33f));
         Tool("◐","Прозрачность",()=>Opacity=Opacity>.95?.78:Opacity>.7?.58:1);
-        Controls.Add(plan);Controls.Add(course);Controls.Add(SearchBar());Controls.Add(NavigationBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);Controls.Add(matches);InitHud();
+        Controls.Add(plan);Controls.Add(course);Controls.Add(SearchBar());Controls.Add(NavigationBar());Controls.Add(AutoBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);Controls.Add(matches);InitHud();
         plan.Message=s=>help.Text=s;
         location.Items.AddRange(Locations.Select(m=>(object)m.Label).ToArray());
         location.SelectedIndexChanged+=(_,_)=>LoadPlan();
@@ -59,6 +59,7 @@ sealed partial class AtlasWindow : Form {
         };
     }
     void LoadPlan(){
+        StopAuto("Локация изменена");
         var id=Locations[location.SelectedIndex].File;
         var key=id switch{"streets"=>"streets-of-tarkov","labs"=>"the-lab",_=>id};
         plan.Title=Locations[location.SelectedIndex].Label;mapKey=key;sequence++;LoadOptions();
@@ -80,7 +81,7 @@ sealed partial class AtlasWindow : Form {
         location.SelectedIndex=0;
         if(!plan.ShowShot(new RaidShot(163,-35,-1,-1),mapKey,DateTime.Now))throw new Exception("Atlas projection");
     }
-    protected override void Dispose(bool disposing){if(disposing){StopWatching();details.Dispose();names.Dispose();}base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){if(disposing){pulse.Dispose();StopWatching();details.Dispose();names.Dispose();}base.Dispose(disposing);}
     record Landmark(float X,float Y,string Name,int Rank,int Floor);
     sealed partial class PlanCanvas:Control{
         Bitmap? map;
@@ -166,7 +167,7 @@ sealed partial class AtlasWindow : Form {
             g.SmoothingMode=SmoothingMode.AntiAlias;g.InterpolationMode=InterpolationMode.HighQualityBilinear;
             var stateMap=g.Save();
             if(Shape!=0){using var mask=Outline(Shape,Width,MapHeight,0);g.SetClip(mask);}
-            g.DrawImage(map,rect);
+            if(AutoSeconds>0)DrawGrid(g,rect);else g.DrawImage(map,rect);
             PointF ScreenAt(float x,float y)=>new(rect.X+x*rect.Width,rect.Y+y*rect.Height);
             using var shade=new SolidBrush(Color.FromArgb(222,14,20,21));
             using var amber=new SolidBrush(Sand);

@@ -25,7 +25,7 @@ partial class Dashboard:Form {
     void ToggleAtlas(){
         if(atlas?.Visible==true){atlas.Hide();return;}
         atlas??=new AtlasWindow();
-        atlas.SetMode(mode);
+        atlas.PriceKey=binding;atlas.SetMode(mode);
         atlas.Show();
     }
     int checks;
@@ -249,7 +249,7 @@ partial class Dashboard:Form {
         return registered=shortcuts.Register(1,data);
     }
     void Setup(){
-        atlas?.SetMode(mode);
+        if(atlas!=null){atlas.PriceKey=binding;atlas.SetMode(mode);}
         Save();
         if(!registered)Bind(binding);
         shortcuts.Remove(2);

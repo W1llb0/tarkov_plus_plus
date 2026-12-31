@@ -4,4 +4,4 @@
 <ItemGroup><Compile Include="../Economy.cs"/><EmbeddedResource Include="../Goals.json" LogicalName="Goals.json"/></ItemGroup>
 <ItemGroup><Compile Include="../Vision.cs"/></ItemGroup><ItemGroup><Compile Include="../RaidShot.cs"/><EmbeddedResource Include="../tools/map-bounds.json" LogicalName="Atlas.bounds.json"/></ItemGroup>
 <ItemGroup><Compile Include="../Destination.cs"/><EmbeddedResource Include="../Atlas/destinations.json" LogicalName="Atlas.destinations.json"/></ItemGroup>
-</Project>
+<ItemGroup><Compile Include="../ShotSchedule.cs"/></ItemGroup></Project>

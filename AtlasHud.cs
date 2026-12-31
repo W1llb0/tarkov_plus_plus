@@ -100,7 +100,12 @@ sealed partial class AtlasWindow {
             if(plan.Width!=Width||plan.Height!=Height||Region==null||Region.IsVisible(1,1))throw new Exception("Mini-map mask");
             snap(this,shape==1?"circle":"square");
         }
+        schedule.Start(0,Seconds);ApplyAutoState();
+        snap(this,"automatic");
         SetShape(0);
+        snap(this,"automatic-controls");
+        StopAuto("Проверка");
+        if(schedule.Running||plan.AutoSeconds!=0||!interval.Enabled)throw new Exception("Auto state");
         if(!search.Visible||!course.Visible)throw new Exception("Restore atlas");
     }
     sealed partial class PlanCanvas {
@@ -187,7 +192,7 @@ sealed partial class AtlasWindow {
             using var bold=new Font("Segoe UI",9,FontStyle.Bold);
             var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
             void Row(string s,Color c,int y,int w,Font f)=>TextRenderer.DrawText(g,s,f,new Rectangle((int)(11*k),top+(int)(y*k),w,(int)(22*k)),c,flags);
-            Row(goal?.Name??Title,accent.Color,1,Width-(int)(88*k),bold);
+            Row((AutoSeconds>0?$"Авто {AutoSeconds}с  /  ":"")+(goal?.Name??Title),accent.Color,1,Width-(int)(88*k),bold);
             string hint="Двойной щелчок — атлас";
             if(goal!=null&&Fix is {} fix)hint=goal.Bearing(fix);
             else if(shot is {} pos&&labels.Length>0&&map!=null){
