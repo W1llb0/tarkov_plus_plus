@@ -1,7 +1,7 @@
 using System.Drawing.Drawing2D;
 
 sealed partial class AtlasWindow {
-    static readonly Color[] Colors=[Sand,Color.DeepSkyBlue,Color.HotPink,Color.Khaki,Color.MediumSpringGreen,Color.Plum];
+    static readonly Color[] Colors=[Color.FromArgb(255,185,112),Color.DeepSkyBlue,Color.HotPink,Color.Khaki,Color.MediumSpringGreen,Color.Plum];
     sealed record Stop(Destination Place,int Slot){
         public Color Tint=>Colors[Slot];
         public string Number=>(Slot+1).ToString();

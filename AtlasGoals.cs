@@ -17,7 +17,7 @@ sealed partial class AtlasWindow {
         options=Destination.For(mapKey,mode);
         plan.Points=options.Where(d=>d.Type!="quest").ToArray();
         search.Enabled=options.Any(d=>d.Type!="danger");
-        search.PlaceholderText=search.Enabled?"+ Добавить в рейд · задание, дверь или выход…":"Нет координат целей для этой карты";
+        search.PlaceholderText=search.Enabled?"Задание, дверь или выход…":"Нет координат целей для этой карты";
         search.Clear();matches.Hide();RestoreRoute();
     }
     void Choose(Destination? goal){
@@ -67,7 +67,9 @@ sealed partial class AtlasWindow {
         var clear=new Button{Dock=DockStyle.Right,Width=38,Text="×",AccessibleName="Очистить поиск",FlatStyle=FlatStyle.Flat,ForeColor=Sand};
         clear.FlatAppearance.BorderSize=0;
         clear.Click+=(_,_)=>{Choose(null);plan.Focus();};
-        row.Controls.Add(search);row.Controls.Add(clear);
+        var add=new Label{Dock=DockStyle.Left,Width=125,Text="+ Добавить цель",ForeColor=Sand,TextAlign=ContentAlignment.TopLeft,Cursor=Cursors.Hand};
+        add.Click+=(_,_)=>{search.Focus();Suggest();};
+        row.Controls.Add(search);row.Controls.Add(add);row.Controls.Add(clear);
         search.AccessibleName="Найти выход или задание";
         search.Enter+=(_,_)=>{search.SelectAll();Suggest();};
         search.Click+=(_,_)=>Suggest();

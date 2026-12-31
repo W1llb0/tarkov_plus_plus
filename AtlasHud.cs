@@ -98,6 +98,13 @@ sealed partial class AtlasWindow {
         }
     }
     public void VerifyHud(Action<Form,string> snap){
+        foreach(var c in Colors){
+            double L(Color s){
+                double Part(byte b)=>b<=10?b/3294.6:Math.Pow((b/255d+.055)/1.055,2.4);
+                return .2126*Part(s.R)+.7152*Part(s.G)+.0722*Part(s.B);
+            }
+            if(c.A!=255||(L(c)+.05)/(L(Ink)+.05)<4.5)throw new Exception("Stop contrast "+c);
+        }
         PointF[] triangle=[new(0,0),new(1,0),new(0,1)];
         using var sample=new Bitmap(24,24);
         using(var fill=Graphics.FromImage(sample))fill.Clear(Color.Red);
