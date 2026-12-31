@@ -25,6 +25,7 @@ partial class Dashboard:Form {
     void ToggleAtlas(){
         if(atlas?.Visible==true){atlas.Hide();return;}
         atlas??=new AtlasWindow();
+        atlas.SetMode(mode);
         atlas.Show();
     }
     int checks;
@@ -102,7 +103,7 @@ partial class Dashboard:Form {
                     window.DrawToBitmap(buffer,new Rectangle(Point.Empty,window.Size));
                     buffer.Save(file+".png",System.Drawing.Imaging.ImageFormat.Png);
                 }
-                ToggleAtlas();atlas!.Verify();await atlas.VerifyShots();Snap(atlas,"atlas");ToggleAtlas();
+                ToggleAtlas();atlas!.Verify();await atlas.VerifyShots();atlas.VerifySearch();Snap(atlas,"search");atlas.VerifyGoal();Snap(atlas,"atlas");ToggleAtlas();
                 var firstItem=(Item)results.SelectedItem!;
                 var wasSaved=prefs.Favorites.Contains(firstItem.Id);
                 if(!wasSaved)favorite.PerformClick();
@@ -246,6 +247,7 @@ partial class Dashboard:Form {
         return registered=shortcuts.Register(1,data);
     }
     void Setup(){
+        atlas?.SetMode(mode);
         Save();
         if(!registered)Bind(binding);
         shortcuts.Remove(2);

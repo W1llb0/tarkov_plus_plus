@@ -11,6 +11,21 @@ static class RaidShotTests{
             throw new Exception("Invalid position");
         if(new RaidShot(0,0,0,1).Project("factory")!.Value.DU>=0||
            new RaidShot(-200,-350,0,1).Project("the-lab")!.Value.DU<=0)throw new Exception("Map rotation");
+        for(int mode=0;mode<3;mode++){
+            var goals=Destination.For("reserve",mode);
+            var exit=Destination.Find(goals,"выход D2",null).First();
+            if(exit.Name!="Д-2"||exit.Floor!=-1||!Destination.Find(goals,"ревизия",null).Any())throw new Exception("Search");
+            var east=exit.Guide(new(exit.X-100,exit.Z,0,1));
+            if(Math.Abs(east.Meters-100)>.01||Math.Abs(east.Angle-90)>.01||
+                exit.Guide(new(exit.X+100,exit.Z,0,1)).Angle!=-90)throw new Exception("Bearing");
+            foreach(var key in new[]{"customs","reserve","factory","the-lab","woods","shoreline","ground-zero","lighthouse","interchange","streets-of-tarkov"}){
+                foreach(var d in Destination.For(key,mode)){
+                    if(d.U<0||d.U>1||d.V<0||d.V>1)continue;
+                    var m=new RaidShot(d.X,d.Z,0,1).Project(key);
+                    if(m==null||Math.Abs(m.Value.U-d.U)>.001||Math.Abs(m.Value.V-d.V)>.001)throw new Exception(key+" "+d.Name);
+                }
+            }
+        }
         var dir=Directory.CreateTempSubdirectory();
         try{
             var path=Path.Combine(dir.FullName,name);

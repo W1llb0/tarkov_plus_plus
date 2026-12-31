@@ -21,7 +21,7 @@ sealed partial class AtlasWindow : Form {
         Text="Tarkov++   /   Атлас   ·   Ctrl + Shift + M";
         TopMost=true;ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.SizableToolWindow;
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new Size(466,470);MinimumSize=new Size(356,270);
+        ClientSize=new Size(490,555);MinimumSize=new Size(356,270);
         Font=new Font("Segoe UI",9);BackColor=Ink;ForeColor=Color.WhiteSmoke;
         StartPosition=FormStartPosition.Manual;
         var area=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -41,7 +41,7 @@ sealed partial class AtlasWindow : Form {
         }
         Tool("−","Отдалить",()=>plan.Zoom(.75f));Tool("+","Приблизить",()=>plan.Zoom(1.33f));
         Tool("◐","Прозрачность",()=>Opacity=Opacity>.95?.78:Opacity>.7?.58:1);
-        Controls.Add(plan);Controls.Add(NavigationBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);
+        Controls.Add(plan);Controls.Add(course);Controls.Add(SearchBar());Controls.Add(NavigationBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);Controls.Add(matches);
         plan.Message=s=>help.Text=s;
         location.Items.AddRange(Locations.Select(m=>(object)m.Label).ToArray());
         location.SelectedIndexChanged+=(_,_)=>LoadPlan();
@@ -51,7 +51,7 @@ sealed partial class AtlasWindow : Form {
         };
         location.SelectedIndex=0;
         KeyPreview=true;
-        KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape){Hide();e.Handled=true;}};
+        KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape){if(matches.Visible){matches.Hide();plan.Focus();}else Hide();e.Handled=true;}};
         FormClosing+=(_,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
         Shown+=(_,_)=>{
             var r=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -61,7 +61,7 @@ sealed partial class AtlasWindow : Form {
     void LoadPlan(){
         var id=Locations[location.SelectedIndex].File;
         var key=id switch{"streets"=>"streets-of-tarkov","labs"=>"the-lab",_=>id};
-        mapKey=key;sequence++;
+        mapKey=key;sequence++;LoadOptions();
         var labels=names.RootElement.GetProperty(key).EnumerateArray().Select(p=>
             new Landmark(p[0].GetSingle()/100000,p[1].GetSingle()/100000,p[3].GetString()!,p[5].GetInt32(),p[2].GetInt32())).ToArray();
         using var stream=Asset(id+".png");
@@ -80,20 +80,20 @@ sealed partial class AtlasWindow : Form {
         location.SelectedIndex=0;
         if(!plan.ShowShot(new RaidShot(163,-35,-1,-1),mapKey,DateTime.Now))throw new Exception("Atlas projection");
     }
-    protected override void Dispose(bool disposing){if(disposing){StopWatching();names.Dispose();}base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){if(disposing){StopWatching();details.Dispose();names.Dispose();}base.Dispose(disposing);}
     record Landmark(float X,float Y,string Name,int Rank,int Floor);
-    sealed class PlanCanvas:Control{
+    sealed partial class PlanCanvas:Control{
         Bitmap? map;
         Landmark[] labels=[];
         PointF center=new(.5f,.5f);
         PointF? pin;
         (float U,float V,float DU,float DV)? shot;
         DateTime captured;
-        public void ClearShot(){shot=null;RefreshNote();}
+        public void ClearShot(){shot=null;Fix=null;UpdateCourse();RefreshNote();}
         public bool ShowShot(RaidShot fix,string key,DateTime time){
             shot=fix.Project(key);
             if(shot is not {} p)return false;
-            captured=time;target=-1;center=new(p.U,p.V);zoom=Math.Max(zoom,3);
+            Fix=fix;UpdateCourse();captured=time;target=-1;center=new(p.U,p.V);zoom=Math.Max(zoom,3);
             RefreshNote();return true;
         }
         Point? drag;
@@ -105,7 +105,7 @@ sealed partial class AtlasWindow : Form {
             Cursor=Cursors.Hand;TabStop=true;
         }
         public void LoadImage(Bitmap image,Landmark[] points){
-            map?.Dispose();map=image;labels=points;shot=null;pin=null;ResetView();
+            map?.Dispose();map=image;labels=points;shot=null;Fix=null;pin=null;ResetView();
         }
         public void ResetView(){center=new(.5f,.5f);target=-1;zoom=1;RefreshNote();}
         public void Go(int index){
@@ -155,6 +155,7 @@ sealed partial class AtlasWindow : Form {
             using var amber=new SolidBrush(Sand);
             using var text=new SolidBrush(Color.WhiteSmoke);
             var occupied=new List<RectangleF>();
+            PaintCourse(g,rect,occupied);
             foreach(int i in Enumerable.Range(0,labels.Length).OrderBy(i=>i==target?0:1)){
                 var label=labels[i];
                 if(i!=target&&zoom<(label.Rank switch{2=>1.7f,3=>3f,_=>1f}))continue;
