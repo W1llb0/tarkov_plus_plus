@@ -24,6 +24,9 @@ static class RaidShotTests{
         var now=DateTime.Now;
         var name=now.ToString("yyyy-MM-dd'['HH-mm']'",System.Globalization.CultureInfo.InvariantCulture)+suffix;
         var shot=RaidShot.Parse(name,now)!.Value;
+        if(shot.Y!=2.3f)throw new Exception("Elevation missing");
+        var room=Destination.Find(Destination.For("streets-of-tarkov",0),"дверь 215",null).First();
+        if(room.Type!="lock"||room.Height==null||!room.Vertical(shot).Contains("↑"))throw new Exception("Door height");
         var p=shot.Project("customs")!.Value;
         if(Math.Abs(p.U-.70416)>.001||Math.Abs(p.V-.75318)>.001||p.DU<=0||p.DV>=0||
             shot.Project("factory")!=null||RaidShot.Parse(name,now.AddHours(1))!=null||

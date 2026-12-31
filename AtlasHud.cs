@@ -52,7 +52,13 @@ sealed partial class AtlasWindow {
             };
             hudMenu.Items.Add(item);
         }
-        Layer("Выходы","exit");Layer("Переходы и БТР","route");Layer("Питание","power");Layer("Опасные точки","danger");
+        Layer("Двери","lock");Layer("Выходы","exit");Layer("Переходы и БТР","route");Layer("Питание","power");Layer("Опасные точки","danger");
+        hudMenu.Items.Add("Своя карта для авто…",null,(_,_)=>SelectChart());
+        hudMenu.Items.Add("Вернуть обзорную карту",null,(_,_)=>{
+            if(!File.Exists(CustomPath(mapKey)))return;
+            if(MessageBox.Show(this,"Сбросить привязку для этой локации? Исходный файл сохранится.","Карта",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            try{File.Delete(CustomPath(mapKey));plan.ReloadChart();}catch(Exception e) when(e is IOException or UnauthorizedAccessException){help.Text="Ошибка сброса карты";}
+        });
         hudMenu.Items.Add("Сменить прозрачность",null,(_,_)=>Opacity=Opacity>.95?.78:Opacity>.7?.58:1);
         hudMenu.Items.Add("Скрыть   ·   Ctrl + Shift + M",null,(_,_)=>Hide());
         Disposed+=(_,_)=>hudMenu.Dispose();
@@ -66,13 +72,13 @@ sealed partial class AtlasWindow {
         SuspendLayout();
         matches.Hide();plan.Shape=shape;
         foreach(Control child in Controls)
-            if(child!=plan&&child!=matches)child.Visible=shape==0&&(child!=course||course.Text.Length>0);
+            if(child!=plan&&child!=matches)child.Visible=shape==0&&(child!=raid||Route.Count>0)&&(child!=course||course.Text.Length>0);
         if(shape==0){
-            Region=null;MinimumSize=LogicalToDeviceUnits(new Size(398,370));Bounds=expanded;
+            Region=null;MinimumSize=LogicalToDeviceUnits(new Size(435,545));Bounds=expanded;
         }else{
             lastShape=shape;
             MinimumSize=Size.Empty;
-            int side=LogicalToDeviceUnits(hudSize),foot=LogicalToDeviceUnits(52);
+            int side=LogicalToDeviceUnits(hudSize),foot=LogicalToDeviceUnits(plan.Stops.Count>1?75:52);
             Size=new(side,side+foot);
             Location=hudPosition??new Point(area.Right-side-18,area.Top+20);
             using var outline=Outline(shape,side,side,0);
@@ -92,9 +98,18 @@ sealed partial class AtlasWindow {
         }
     }
     public void VerifyHud(Action<Form,string> snap){
+        PointF[] triangle=[new(0,0),new(1,0),new(0,1)];
+        using var sample=new Bitmap(24,24);
+        using(var fill=Graphics.FromImage(sample))fill.Clear(Color.Red);
+        using var aligned=Align(sample,triangle,triangle,sample.Size);
+        if(aligned.GetPixel(10,10).R<200)throw new Exception("Map import");
         location.SelectedIndex=2;
         if(!plan.ShowShot(new RaidShot(-76,-100,.5f,-.86f),mapKey,DateTime.Now))throw new Exception("Woods");
         Choose(options.First(d=>d.Exit));
+        Choose(options.First(d=>d.Type=="quest"));
+        Choose(options.Last(d=>d.Exit));
+        Choose(options.Last(d=>d.Exit));
+        if(Route.Count!=3||Route.Select(s=>s.Slot).Distinct().Count()!=3)throw new Exception("Raid stops");
         foreach(int shape in new[]{1,2}){
             SetShape(shape);
             if(plan.Width!=Width||plan.Height!=Height||Region==null||Region.IsVisible(1,1))throw new Exception("Mini-map mask");
@@ -105,6 +120,13 @@ sealed partial class AtlasWindow {
         SetShape(0);
         snap(this,"automatic-controls");
         StopAuto("Проверка");
+        location.SelectedIndex=7;
+        Choose(options.First(d=>d.Type=="quest"&&d.Floor==2));
+        Choose(options.First(d=>d.Type=="lock"&&d.Name.Contains("215")));
+        plan.ShowShot(new RaidShot(-42,65,-.5f,-.86f,1),mapKey,DateTime.Now);
+        snap(this,"doors");
+        location.SelectedIndex=2;
+        if(Route.Count!=3)throw new Exception("Lost stops");
         if(schedule.Running||plan.AutoSeconds!=0||!interval.Enabled)throw new Exception("Auto state");
         if(!search.Visible||!course.Visible)throw new Exception("Restore atlas");
     }
@@ -135,17 +157,19 @@ sealed partial class AtlasWindow {
             using var brush=new SolidBrush(Color.White);
             using var pen=new Pen(Color.White,1.7f){LineJoin=LineJoin.Round};
             foreach(var d in Points.OrderBy(p=>p.Exit?0:p.Type=="danger"?2:1)){
-                if(Hidden.Contains(d.Type)||d==goal)continue;
+                if(Hidden.Contains(d.Type)||Stops.Any(s=>s.Place==d)||d.Type=="lock"&&zoom<2)continue;
                 float x=rect.X+d.U*rect.Width,y=rect.Y+d.V*rect.Height;
                 RectangleF hit=new(x-9*k,y-9*k,18*k,18*k);
                 if(!Fits(hit)||occupied.Any(o=>o.IntersectsWith(hit)))continue;
-                Color color=d.Type switch{"exit"=>Color.FromArgb(139,241,177),"danger"=>Color.Salmon,"route"=>Color.SkyBlue,_=>Color.Gold};
+                Color color=d.Type switch{"exit"=>Color.FromArgb(139,241,177),"lock"=>Color.Plum,"danger"=>Color.Salmon,"route"=>Color.SkyBlue,_=>Color.Gold};
                 pen.Color=brush.Color=color;
                 var state=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(k,k);
                 g.FillEllipse(dark,-8,-8,16,16);
                 if(d.Exit){
                     g.DrawLines(pen,new Point[]{new(-1,-5),new(-5,-5),new(-5,5),new(-1,5)});
                     g.DrawLine(pen,-2,0,5,0);g.DrawLines(pen,new Point[]{new(1,-4),new(5,0),new(1,4)});
+                }else if(d.Type=="lock"){
+                    g.DrawArc(pen,-3,-6,6,8,180,180);g.FillRectangle(brush,-4,-2,8,7);
                 }else if(d.Type=="danger"){
                     g.DrawPolygon(pen,new Point[]{new(0,-6),new(-6,4),new(6,4)});
                     g.DrawLine(pen,0,-2,0,0);g.FillEllipse(brush,-1,1,2,2);
@@ -155,7 +179,7 @@ sealed partial class AtlasWindow {
                     for(int i=-4;i<=0;i+=4)g.DrawLines(pen,new Point[]{new(i,-4),new(i+4,0),new(i,4)});
                 }
                 g.Restore(state);occupied.Add(hit);hits.Add((hit,d));
-                if(zoom<(Shape==0?1.6f:2.5f)||d.Type=="danger")continue;
+                if(zoom<(Shape==0?1.6f:2.5f)||d.Type is "danger" or "lock")continue;
                 var size=g.MeasureString(d.Name,Font);
                 RectangleF name=new(x+9*k,y-size.Height/2-1,size.Width+6,size.Height+2);
                 if(!Fits(name))name.X=x-9*k-name.Width;
@@ -187,19 +211,20 @@ sealed partial class AtlasWindow {
             int top=MapHeight+LogicalToDeviceUnits(3);
             using var dark=new SolidBrush(Color.FromArgb(15,23,24));
             g.FillRectangle(dark,0,top,Width,Height-top);
-            using var accent=new SolidBrush(goal!=null?Sand:Color.Aquamarine);
+            using var accent=new SolidBrush(Stops.FirstOrDefault(s=>s.Place==goal)?.Tint??Color.Aquamarine);
             g.FillRectangle(accent,0,top,3*k,Height-top);
             using var bold=new Font("Segoe UI",9,FontStyle.Bold);
             var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
             void Row(string s,Color c,int y,int w,Font f)=>TextRenderer.DrawText(g,s,f,new Rectangle((int)(11*k),top+(int)(y*k),w,(int)(22*k)),c,flags);
             Row((AutoSeconds>0?$"Авто {AutoSeconds}с  /  ":"")+(goal?.Name??Title),accent.Color,1,Width-(int)(88*k),bold);
             string hint="Двойной щелчок — атлас";
-            if(goal!=null&&Fix is {} fix)hint=goal.Bearing(fix);
+            if(goal!=null&&Fix is {} fix)hint=goal.Bearing(fix)+"  "+goal.Vertical(fix);
             else if(shot is {} pos&&labels.Length>0&&map!=null){
                 var near=labels.MinBy(l=>MathF.Pow((l.X-pos.U)*map.Width,2)+MathF.Pow((l.Y-pos.V)*map.Height,2));
                 hint="Ориентир · "+near!.Name;
             }
             Row(hint,Color.WhiteSmoke,23,Width-(int)(18*k),Font);
+            PaintRanges(g,top+LogicalToDeviceUnits(46),k);
             TextRenderer.DrawText(g,shot==null?"Нет точки":captured.ToString("HH:mm:ss"),Font,new Rectangle(Width-(int)(78*k),top,(int)(68*k),(int)(24*k)),Color.Silver,flags|TextFormatFlags.Right);
         }
     }

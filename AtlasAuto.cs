@@ -27,7 +27,7 @@ sealed partial class AtlasWindow {
         auto.Click+=(_,_)=>{
             if(schedule.Running){StopAuto("Авто выключено · снимки вручную");return;}
             if(PriceKey==CaptureKey){help.Text="Эта клавиша занята проверкой цен";return;}
-            if(MessageBox.Show(this,$"В EFT назначь {CaptureKey} только на скриншот. Пока карта видна, программа будет нажимать {CaptureKey} каждые {Seconds} с в активном окне EFT, включая меню.\n\nАвто использует схему ориентиров. Новые распознанные PNG удаляются без корзины. Автонажатия могут нарушать правила игры.\n\nCtrl + Shift + M скрывает карту и останавливает авто. Запустить?",
+            if(MessageBox.Show(this,$"В EFT назначь {CaptureKey} только на скриншот. Пока карта видна, программа будет нажимать {CaptureKey} каждые {Seconds} с в активном окне EFT, включая меню.\n\nАвто использует обзорную карту. Новые распознанные PNG удаляются без корзины. Автонажатия могут нарушать правила игры.\n\nCtrl + Shift + M скрывает карту и останавливает авто. Запустить?",
                 "Автоснимки EFT",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             navigation.Checked=true;
             if(watcher==null||!navigation.Checked)return;
@@ -89,21 +89,17 @@ sealed partial class AtlasWindow {
     }
     sealed partial class PlanCanvas {
         public int AutoSeconds;
-        void DrawGrid(Graphics g,RectangleF rect){
-            using var background=new SolidBrush(Color.FromArgb(24,41,43));
-            using var line=new Pen(Color.FromArgb(47,113,162,154));
-            using var ring=new Pen(Color.FromArgb(110,119,189,173)){DashPattern=[3,5]};
-            g.FillRectangle(background,rect);
-            float step=LogicalToDeviceUnits(42);
-            for(float x=rect.X%step;x<Width;x+=step)g.DrawLine(line,x,0,x,MapHeight);
-            for(float y=rect.Y%step;y<MapHeight;y+=step)g.DrawLine(line,0,y,Width,y);
-            if(shot is {} pos){
-                float x=rect.X+rect.Width*pos.U,y=rect.Y+rect.Height*pos.V;
-                for(int i=1;i<=3;i++){
-                    float r=step*i;
-                    g.DrawEllipse(ring,x-r,y-r,2*r,2*r);
-                }
+        public string MapId="";
+        Bitmap? field;
+        Bitmap Field(){
+            if(field!=null)return field;
+            if(File.Exists(CustomPath(MapId))){
+                try{using var custom=Image.FromFile(CustomPath(MapId));return field=new Bitmap(custom);}
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or OutOfMemoryException or ArgumentException){}
             }
+            using var stream=Asset(MapId+".jpg");
+            using var image=Image.FromStream(stream);
+            return field=new Bitmap(image);
         }
     }
 }

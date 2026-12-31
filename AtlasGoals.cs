@@ -17,15 +17,20 @@ sealed partial class AtlasWindow {
         options=Destination.For(mapKey,mode);
         plan.Points=options.Where(d=>d.Type!="quest").ToArray();
         search.Enabled=options.Any(d=>d.Type!="danger");
-        search.PlaceholderText=search.Enabled?"Цель · выход или задание…":"Нет координат целей для этой карты";
-        Choose(null);
+        search.PlaceholderText=search.Enabled?"+ Добавить в рейд · задание, дверь или выход…":"Нет координат целей для этой карты";
+        search.Clear();matches.Hide();RestoreRoute();
     }
     void Choose(Destination? goal){
         editing=true;matches.Hide();
-        search.Text=goal==null?"":goal.Name+goal.Level;
-        search.SelectionStart=0;
-        details.SetToolTip(search,goal?.Info);
-        plan.SetGoal(goal);
+        search.Clear();
+        if(goal!=null){
+            if(!Route.Any(s=>s.Place==goal)){
+                int slot=Array.FindIndex(Colors,c=>Route.All(s=>s.Tint!=c));
+                if(slot<0){help.Text="В плане уже 6 целей · убери одну кнопкой ×";editing=false;return;}
+                Route.Add(new Stop(goal,slot));
+            }
+            RefreshRoute(goal);
+        }
         editing=false;
     }
     void Suggest(){
@@ -59,7 +64,7 @@ sealed partial class AtlasWindow {
     }
     Control SearchBar(){
         var row=new Panel{Dock=DockStyle.Top,Height=36,BackColor=search.BackColor,Padding=new Padding(10,8,4,0)};
-        var clear=new Button{Dock=DockStyle.Right,Width=38,Text="×",AccessibleName="Сбросить цель",FlatStyle=FlatStyle.Flat,ForeColor=Sand};
+        var clear=new Button{Dock=DockStyle.Right,Width=38,Text="×",AccessibleName="Очистить поиск",FlatStyle=FlatStyle.Flat,ForeColor=Sand};
         clear.FlatAppearance.BorderSize=0;
         clear.Click+=(_,_)=>{Choose(null);plan.Focus();};
         row.Controls.Add(search);row.Controls.Add(clear);
@@ -68,7 +73,7 @@ sealed partial class AtlasWindow {
         search.Click+=(_,_)=>Suggest();
         search.TextChanged+=(_,_)=>{
             if(editing)return;
-            plan.SetGoal(null);
+
             Suggest();
         };
         search.KeyDown+=(_,e)=>{
@@ -93,11 +98,19 @@ sealed partial class AtlasWindow {
             var dist=plan.Fix is {} f?$" · {d.Guide(f).Meters:0} м":"";
             Line(d.Kind+dist+d.Level+"   "+d.Name,d.Exit?Color.Aquamarine:Sand);
             r.Y+=r.Height;
-            Line(d.Info,Color.Gainsboro);
+            Line(d.Type=="lock"?ContextFor(d):d.Info,Color.Gainsboro);
         };
         plan.Resize+=(_,_)=>{if(matches.Visible)PositionList();};
         Deactivate+=(_,_)=>matches.Hide();
-        plan.Course=text=>{course.Visible=plan.Shape==0&&text.Length>0;course.Text=text;};
+        plan.Course=text=>{
+            raid.Invalidate();
+            var d=plan.Active;
+            var hint=d==null?"":ContextFor(d);
+            course.Visible=plan.Shape==0&&text.Length>0;
+            course.Height=LogicalToDeviceUnits(hint.Length==0?26:46);
+            course.Text=text+(hint.Length==0?"":"\n"+hint);
+            details.SetToolTip(course,course.Text);
+        };
         return row;
     }
     sealed partial class PlanCanvas{
@@ -114,8 +127,9 @@ sealed partial class AtlasWindow {
             UpdateCourse();Invalidate();
         }
         void UpdateCourse()=>Course?.Invoke(goal==null?"":Fix is {} f?goal.Bearing(f):"Для направления сделай снимок в EFT");
-        void PaintCourse(Graphics g,RectangleF rect,List<RectangleF> occupied){
-            if(goal==null)return;
+        void PaintStop(Graphics g,RectangleF rect,List<RectangleF> occupied,Stop stop){
+            var goal=stop.Place;
+            bool selected=goal==this.goal;
             float k=DeviceDpi/96f;
             PointF end=new(rect.X+goal.U*rect.Width,rect.Y+goal.V*rect.Height);
             float margin=(Shape==0?14:23)*k;
@@ -140,19 +154,31 @@ sealed partial class AtlasWindow {
                 end=new(origin.X+scale*dx,origin.Y+scale*dy);
             }
             using var halo=new Pen(Color.FromArgb(195,17,18,16),5*k);
-            using var path=new Pen(Sand,2*k){DashPattern=[4,3]};
-            if(shot!=null){
+            using var path=new Pen(stop.Tint,2*k){DashPattern=[4,3]};
+            if(shot!=null&&selected){
                 g.DrawLine(halo,start,end);g.DrawLine(path,start,end);
             }
+            var anchor=end;
+            for(int attempt=0;attempt<24&&occupied.Any(r=>r.Contains(end));attempt++){
+                float angle=attempt*MathF.PI/4,offset=(attempt/8+1)*25*k;
+                var next=new PointF(anchor.X+MathF.Cos(angle)*offset,anchor.Y+MathF.Sin(angle)*offset);
+                if(Fits(new(next.X-11*k,next.Y-11*k,22*k,22*k)))end=next;
+            }
+            if(end!=anchor)g.DrawLine(path,anchor,end);
             var state=g.Save();
             g.TranslateTransform(end.X,end.Y);g.RotateTransform(MathF.Atan2(dy,dx)*180/MathF.PI);
             g.ScaleTransform(k,k);
             PointF[] shape=outside?[new(10,0),new(-8,-9),new(-5,0),new(-8,9)]:[new(0,-9),new(9,0),new(0,9),new(-9,0)];
             using var outline=new Pen(Color.FromArgb(22,22,18),4){LineJoin=LineJoin.Round};
-            using var fill=new SolidBrush(Sand);
+            using var fill=new SolidBrush(stop.Tint);
             g.DrawPolygon(outline,shape);g.FillPolygon(fill,shape);
-            if(!outside)g.FillEllipse(Brushes.Black,-3,-3,6,6);
+
             g.Restore(state);
+            if(Stops.Count>1){
+                g.FillEllipse(fill,end.X-8*k,end.Y-8*k,16*k,16*k);
+                TextRenderer.DrawText(g,stop.Number,Font,new Rectangle((int)(end.X-9*k),(int)(end.Y-9*k),(int)(18*k),(int)(18*k)),
+                    Color.Black,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+            }
             occupied.Add(new(end.X-margin,end.Y-margin,margin*2,margin*2));
         }
     }

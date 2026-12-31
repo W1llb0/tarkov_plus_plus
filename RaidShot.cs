@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-readonly record struct RaidShot(float X,float Z,float DX,float DZ){
+readonly record struct RaidShot(float X,float Z,float DX,float DZ,float Y=0){
     const string N=@"(-?[0-9]{1,6}(?:\.[0-9]{1,10})?)", Sep=@",\s*";
     static readonly Regex Pattern=new(@"^(\d{4}-\d\d-\d\d\[\d\d-\d\d\])_"+
         N+Sep+N+Sep+N+"_"+N+Sep+N+Sep+N+Sep+N+@"_-?[0-9]+(?:\.[0-9]+)?(?: \(\d+\))?\.png$",
@@ -22,7 +22,7 @@ readonly record struct RaidShot(float X,float Z,float DX,float DZ){
         if(Math.Abs(q.LengthSquared()-1)>.01f)return null;
         var f=Vector3.Transform(Vector3.UnitZ,Quaternion.Normalize(q));
         if(f.X*f.X+f.Z*f.Z<.00001f)return null;
-        return new(V(2),V(4),f.X,f.Z);
+        return new(V(2),V(4),f.X,f.Z,V(3));
     }
     // Same transforms as tools/markers.mjs. Project the forward vector into map space too.
     public (float U,float V,float DU,float DV)? Project(string key){

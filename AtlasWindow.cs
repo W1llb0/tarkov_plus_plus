@@ -21,7 +21,7 @@ sealed partial class AtlasWindow : Form {
         Text="Tarkov++   /   Атлас   ·   Ctrl + Shift + M";
         TopMost=true;ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.None;
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new Size(510,610);MinimumSize=new Size(356,270);
+        ClientSize=new Size(540,720);MinimumSize=new Size(435,545);
         Font=new Font("Segoe UI",9);BackColor=Ink;ForeColor=Color.WhiteSmoke;
         StartPosition=FormStartPosition.Manual;
         var area=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -41,7 +41,7 @@ sealed partial class AtlasWindow : Form {
         }
         Tool("−","Отдалить",()=>plan.Zoom(.75f));Tool("+","Приблизить",()=>plan.Zoom(1.33f));
         Tool("◐","Прозрачность",()=>Opacity=Opacity>.95?.78:Opacity>.7?.58:1);
-        Controls.Add(plan);Controls.Add(course);Controls.Add(SearchBar());Controls.Add(NavigationBar());Controls.Add(AutoBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);Controls.Add(matches);InitHud();
+        Controls.Add(plan);InitRaid();Controls.Add(course);Controls.Add(SearchBar());Controls.Add(NavigationBar());Controls.Add(AutoBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);Controls.Add(matches);InitHud();
         plan.Message=s=>help.Text=s;
         location.Items.AddRange(Locations.Select(m=>(object)m.Label).ToArray());
         location.SelectedIndexChanged+=(_,_)=>LoadPlan();
@@ -62,7 +62,7 @@ sealed partial class AtlasWindow : Form {
         StopAuto("Локация изменена");
         var id=Locations[location.SelectedIndex].File;
         var key=id switch{"streets"=>"streets-of-tarkov","labs"=>"the-lab",_=>id};
-        plan.Title=Locations[location.SelectedIndex].Label;mapKey=key;sequence++;LoadOptions();
+        plan.Title=Locations[location.SelectedIndex].Label;mapKey=key;sequence++;
         var labels=names.RootElement.GetProperty(key).EnumerateArray().Select(p=>
             new Landmark(p[0].GetSingle()/100000,p[1].GetSingle()/100000,p[3].GetString()!,p[5].GetInt32(),p[2].GetInt32())).ToArray();
         using var stream=Asset(id+".png");
@@ -71,10 +71,12 @@ sealed partial class AtlasWindow : Form {
         focus.Items.Clear();focus.Items.Add("Вся карта");
         foreach(var p in labels)focus.Items.Add(p.Name+(p.Floor==0?"":p.Floor<0?" · подвал":" · эт. "+p.Floor));
         focus.SelectedIndex=0;
+        plan.MapId=key;LoadOptions();
     }
     public void Verify(){
         for(int i=0;i<Locations.Length;i++){
             location.SelectedIndex=i;
+            if(plan.FieldSize().Width<=0)throw new Exception("Field map missing");
             if(focus.Items.Count<2)throw new InvalidDataException("Нет ориентиров");
             focus.SelectedIndex=1;plan.Zoom(1.2f);
         }
@@ -106,7 +108,7 @@ sealed partial class AtlasWindow : Form {
             Cursor=Cursors.Hand;TabStop=true;
         }
         public void LoadImage(Bitmap image,Landmark[] points){
-            map?.Dispose();map=image;labels=points;shot=null;Fix=null;pin=null;ResetView();
+            field?.Dispose();field=null;map?.Dispose();map=image;labels=points;shot=null;Fix=null;pin=null;ResetView();
         }
         public void ResetView(){center=new(.5f,.5f);target=-1;zoom=1;RefreshNote();}
         public void Go(int index){
@@ -167,7 +169,7 @@ sealed partial class AtlasWindow : Form {
             g.SmoothingMode=SmoothingMode.AntiAlias;g.InterpolationMode=InterpolationMode.HighQualityBilinear;
             var stateMap=g.Save();
             if(Shape!=0){using var mask=Outline(Shape,Width,MapHeight,0);g.SetClip(mask);}
-            if(AutoSeconds>0)DrawGrid(g,rect);else g.DrawImage(map,rect);
+            g.DrawImage(AutoSeconds>0?Field():map,rect);
             PointF ScreenAt(float x,float y)=>new(rect.X+x*rect.Width,rect.Y+y*rect.Height);
             using var shade=new SolidBrush(Color.FromArgb(222,14,20,21));
             using var amber=new SolidBrush(Sand);
@@ -214,6 +216,6 @@ sealed partial class AtlasWindow : Form {
             }
             g.Restore(stateMap);if(Shape!=0)PaintHud(g);
         }
-        protected override void Dispose(bool disposing){if(disposing)map?.Dispose();base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing){map?.Dispose();field?.Dispose();}base.Dispose(disposing);}
     }
 }
