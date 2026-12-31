@@ -1,6 +1,6 @@
 # Tarkov++ · Price Check
 
-**[Скачать 0.6.1 Preview 2 для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/download/v0.6.1-preview.2/TarkovPlus.exe)** · Мини-карта и направление взгляда по скриншоту EFT. [Как включить и как удаляются снимки](https://github.com/W1llb0/tarkov_plus_plus/releases/tag/v0.6.1-preview.2)
+**[Скачать 0.6.1 Preview 3 для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/download/v0.6.1-preview.3/TarkovPlus.exe)** · Мини-карта и направление взгляда по скриншоту EFT. [Как включить и как удаляются снимки](https://github.com/W1llb0/tarkov_plus_plus/releases/tag/v0.6.1-preview.3)
 
 [Скачать стабильную версию для Windows x64](https://github.com/W1llb0/tarkov_plus_plus/releases/latest/download/TarkovPlus.exe)
 
