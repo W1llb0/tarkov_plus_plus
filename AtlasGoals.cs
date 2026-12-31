@@ -15,7 +15,8 @@ sealed partial class AtlasWindow {
     }
     void LoadOptions(){
         options=Destination.For(mapKey,mode);
-        search.Enabled=options.Length>0;
+        plan.Points=options.Where(d=>d.Type!="quest").ToArray();
+        search.Enabled=options.Any(d=>d.Type!="danger");
         search.PlaceholderText=search.Enabled?"Цель · выход или задание…":"Нет координат целей для этой карты";
         Choose(null);
     }
@@ -96,7 +97,7 @@ sealed partial class AtlasWindow {
         };
         plan.Resize+=(_,_)=>{if(matches.Visible)PositionList();};
         Deactivate+=(_,_)=>matches.Hide();
-        plan.Course=text=>{course.Visible=text.Length>0;course.Text=text;};
+        plan.Course=text=>{course.Visible=plan.Shape==0&&text.Length>0;course.Text=text;};
         return row;
     }
     sealed partial class PlanCanvas{
@@ -117,14 +118,23 @@ sealed partial class AtlasWindow {
             if(goal==null)return;
             float k=DeviceDpi/96f;
             PointF end=new(rect.X+goal.U*rect.Width,rect.Y+goal.V*rect.Height);
-            float margin=14*k;
-            if(Width<=2*margin||Height<=2*margin)return;
-            var edge=new RectangleF(margin,margin,Width-2*margin,Height-2*margin);
+            float margin=(Shape==0?14:23)*k;
+            if(Width<=2*margin||MapHeight<=2*margin)return;
+            var edge=new RectangleF(margin,margin,Width-2*margin,MapHeight-2*margin);
             bool outside=!edge.Contains(end);
-            PointF start=shot is {} s?new(rect.X+s.U*rect.Width,rect.Y+s.V*rect.Height):new(Width/2f,Height/2f);
-            var origin=edge.Contains(start)?start:new PointF(Width/2f,Height/2f);
+            PointF start=shot is {} s?new(rect.X+s.U*rect.Width,rect.Y+s.V*rect.Height):new(Width/2f,MapHeight/2f);
+            var origin=edge.Contains(start)?start:new PointF(Width/2f,MapHeight/2f);
             float dx=end.X-origin.X,dy=end.Y-origin.Y;
-            if(outside){
+            if(Shape==1){
+                var mid=new PointF(Width/2f,MapHeight/2f);
+                float radius=Width/2f-margin;
+                outside=MathF.Pow(end.X-mid.X,2)+MathF.Pow(end.Y-mid.Y,2)>radius*radius;
+                if(outside){
+                    float angle=MathF.Atan2(end.Y-mid.Y,end.X-mid.X);
+                    end=new(mid.X+radius*MathF.Cos(angle),mid.Y+radius*MathF.Sin(angle));
+                    dx=end.X-mid.X;dy=end.Y-mid.Y;
+                }
+            }else if(outside){
                 float scale=Math.Min(dx==0?float.PositiveInfinity:((dx>0?edge.Right:edge.Left)-origin.X)/dx,
                     dy==0?float.PositiveInfinity:((dy>0?edge.Bottom:edge.Top)-origin.Y)/dy);
                 end=new(origin.X+scale*dx,origin.Y+scale*dy);

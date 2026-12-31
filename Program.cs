@@ -75,7 +75,8 @@ partial class Dashboard:Form {
             if(!Environment.GetCommandLineArgs().Contains("--ui-test"))_=UpdateApp(true);
             shortcuts.Press+=id=>{
                 if(IsDisposed||recording||scanning||inventoryOpen)return;
-                if(id==3)ToggleAtlas();
+                if(id==4){if(atlas?.Visible!=true)ToggleAtlas();atlas!.ToggleHud();}
+                else if(id==3)ToggleAtlas();
                 else if(id==1)_=Check();
                 else if(id==2&&Enabled)_=Inventory();
             };
@@ -103,7 +104,7 @@ partial class Dashboard:Form {
                     window.DrawToBitmap(buffer,new Rectangle(Point.Empty,window.Size));
                     buffer.Save(file+".png",System.Drawing.Imaging.ImageFormat.Png);
                 }
-                ToggleAtlas();atlas!.Verify();await atlas.VerifyShots();atlas.VerifySearch();Snap(atlas,"search");atlas.VerifyGoal();Snap(atlas,"atlas");ToggleAtlas();
+                ToggleAtlas();atlas!.Verify();await atlas.VerifyShots();atlas.VerifySearch();Snap(atlas,"search");atlas.VerifyGoal();Snap(atlas,"atlas");atlas.VerifyHud(Snap);ToggleAtlas();
                 var firstItem=(Item)results.SelectedItem!;
                 var wasSaved=prefs.Favorites.Contains(firstItem.Id);
                 if(!wasSaved)favorite.PerformClick();
@@ -242,6 +243,7 @@ partial class Dashboard:Form {
         binding=data;recording=false;Setup();return true;
     }
     bool Bind(Keys data){
+        if(data==Hotkeys.Hud)shortcuts.Remove(4);
         if(data==Hotkeys.Atlas)shortcuts.Remove(3);
         if(data==Hotkeys.Grid)shortcuts.Remove(2);
         return registered=shortcuts.Register(1,data);
@@ -252,6 +254,8 @@ partial class Dashboard:Form {
         if(!registered)Bind(binding);
         shortcuts.Remove(2);
         shortcuts.Remove(3);
+        shortcuts.Remove(4);
+        if(binding!=Hotkeys.Hud)shortcuts.Register(4,Hotkeys.Hud);
         bool hasMapKey=binding!=Hotkeys.Atlas&&shortcuts.Register(3,Hotkeys.Atlas);
         atlasButton.Text=hasMapKey?"Карта · Ctrl Shift M":"Открыть карту";
         tips.SetToolTip(atlasButton,hasMapKey?"Открыть и скрыть карту · Ctrl + Shift + M":"Ctrl + Shift + M занято. Карта доступна по кнопке.");

@@ -63,8 +63,9 @@ sealed partial class AtlasWindow {
                 if(!Visible)Show();
                 int current=++sequence;
                 plan.ClearShot();
-                if(shot==null){help.Text="Формат имени неизвестен · снимок сохранён";return;}
+                if(shot==null){SetShape(0);help.Text="Формат имени неизвестен · снимок сохранён";return;}
                 bool onMap=plan.ShowShot(shot.Value,mapKey,now);
+                if(!onMap)SetShape(0);
                 string status=onMap?$"{now:HH:mm:ss}   ·   Позиция на момент снимка":"Вне карты · проверь локацию";
                 help.Text=status;
                 try{

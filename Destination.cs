@@ -1,17 +1,17 @@
 using System.Text.Json;
 
-sealed record Destination(string Name,string Info,bool Exit,int Floor,float U,float V,float X,float Z,int Modes){
+sealed record Destination(string Type,string Name,string Info,bool Exit,int Floor,float U,float V,float X,float Z,int Modes){
     static readonly Lazy<Dictionary<string,Destination[]>> Data=new(()=>{
         using var s=typeof(Destination).Assembly.GetManifestResourceStream("Atlas.destinations.json");
         return JsonSerializer.Deserialize<Dictionary<string,Destination[]>>(s!)!;
     });
     public static Destination[] For(string key,int mode)=>Data.Value[key].Where(d=>(d.Modes&(1<<mode))!=0).ToArray();
     public string Level=>Floor switch{0=>"",<0=>" · подземный уровень "+(-Floor),_=>" · этаж "+Floor};
-    public string Kind=>Exit?"Выход":"Задание";
+    public string Kind=>Type switch{"exit"=>"Выход","power"=>"Питание","route"=>Info=="Маршрут БТР"?"БТР":"Переход","danger"=>"Опасность",_=>"Задание"};
     static string Clean(string s)=>new(s.ToLowerInvariant().Replace('ё','е').Replace('d','д').Where(char.IsLetterOrDigit).ToArray());
     public static IEnumerable<Destination> Find(Destination[] data,string text,RaidShot? fix){
         var terms=text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(Clean).Where(x=>x.Length>0).ToArray();
-        return data.Where(d=>terms.All(t=>Clean(d.Kind+" "+d.Name+" "+d.Info).Contains(t)))
+        return data.Where(d=>d.Type!="danger"&&terms.All(t=>Clean(d.Kind+" "+d.Name+" "+d.Info).Contains(t)))
             .OrderByDescending(d=>terms.Length>0&&Clean(d.Name).StartsWith(terms[0]))
             .ThenByDescending(d=>d.Exit).ThenBy(d=>fix is {} f?d.Guide(f).Meters:0).ThenBy(d=>d.Name);
     }

@@ -19,9 +19,9 @@ sealed partial class AtlasWindow : Form {
     protected override bool ShowWithoutActivation=>true;
     public AtlasWindow(){
         Text="Tarkov++   /   Атлас   ·   Ctrl + Shift + M";
-        TopMost=true;ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.SizableToolWindow;
+        TopMost=true;ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.None;
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new Size(490,555);MinimumSize=new Size(356,270);
+        ClientSize=new Size(510,610);MinimumSize=new Size(356,270);
         Font=new Font("Segoe UI",9);BackColor=Ink;ForeColor=Color.WhiteSmoke;
         StartPosition=FormStartPosition.Manual;
         var area=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -41,7 +41,7 @@ sealed partial class AtlasWindow : Form {
         }
         Tool("−","Отдалить",()=>plan.Zoom(.75f));Tool("+","Приблизить",()=>plan.Zoom(1.33f));
         Tool("◐","Прозрачность",()=>Opacity=Opacity>.95?.78:Opacity>.7?.58:1);
-        Controls.Add(plan);Controls.Add(course);Controls.Add(SearchBar());Controls.Add(NavigationBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);Controls.Add(matches);
+        Controls.Add(plan);Controls.Add(course);Controls.Add(SearchBar());Controls.Add(NavigationBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);Controls.Add(matches);InitHud();
         plan.Message=s=>help.Text=s;
         location.Items.AddRange(Locations.Select(m=>(object)m.Label).ToArray());
         location.SelectedIndexChanged+=(_,_)=>LoadPlan();
@@ -61,7 +61,7 @@ sealed partial class AtlasWindow : Form {
     void LoadPlan(){
         var id=Locations[location.SelectedIndex].File;
         var key=id switch{"streets"=>"streets-of-tarkov","labs"=>"the-lab",_=>id};
-        mapKey=key;sequence++;LoadOptions();
+        plan.Title=Locations[location.SelectedIndex].Label;mapKey=key;sequence++;LoadOptions();
         var labels=names.RootElement.GetProperty(key).EnumerateArray().Select(p=>
             new Landmark(p[0].GetSingle()/100000,p[1].GetSingle()/100000,p[3].GetString()!,p[5].GetInt32(),p[2].GetInt32())).ToArray();
         using var stream=Asset(id+".png");
@@ -117,9 +117,9 @@ sealed partial class AtlasWindow : Form {
         }
         RectangleF BoundsOfMap(){
             if(map==null)return RectangleF.Empty;
-            float unit=Math.Min((float)Width/map.Width,(float)Height/map.Height)*zoom;
+            float unit=Math.Min((float)Width/map.Width,(float)MapHeight/map.Height)*zoom;
             float w=map.Width*unit,h=map.Height*unit;
-            return new(Width*.5f-center.X*w,Height*.5f-center.Y*h,w,h);
+            return new(Width*.5f-center.X*w,MapHeight*.5f-center.Y*h,w,h);
         }
         PointF Relative(Point point){
             var r=BoundsOfMap();return new((point.X-r.X)/r.Width,(point.Y-r.Y)/r.Height);
@@ -127,6 +127,7 @@ sealed partial class AtlasWindow : Form {
         void MoveCenter(float x,float y){center=new(Math.Clamp(x,0,1),Math.Clamp(y,0,1));Invalidate();}
         public void Zoom(float factor,Point? point=null){
             if(Width==0||Height==0)return;
+            if(Shape!=0){zoom=Math.Clamp(zoom*factor,1,16);Invalidate();return;}
             var at=point??new Point(Width/2,Height/2);
             var p=Relative(at);zoom=Math.Clamp(zoom*factor,1,16);
             if(zoom==1){ResetView();return;}
@@ -134,13 +135,27 @@ sealed partial class AtlasWindow : Form {
         }
         protected override void OnMouseWheel(MouseEventArgs e)=>Zoom(MathF.Pow(1.25f,e.Delta/120f),e.Location);
         protected override void OnMouseDown(MouseEventArgs e){
+            if(Shape!=0){
+                if(e.Button==MouseButtons.Left){drag=e.Location;Capture=true;}
+                if(e.Button==MouseButtons.Right)Menu?.Invoke(e.Location);
+                return;
+            }
             Focus();
             if(e.Button==MouseButtons.Right&&BoundsOfMap().Contains(e.Location)){pin=Relative(e.Location);RefreshNote();}
-            if(e.Button==MouseButtons.Left){drag=e.Location;Capture=true;}
+            if(e.Button==MouseButtons.Left){
+                foreach(var h in hits)if(h.Rect.Contains(e.Location)&&h.Point.Type!="danger"){Pick?.Invoke(h.Point);return;}
+                drag=e.Location;Capture=true;
+            }
         }
-        protected override void OnMouseDoubleClick(MouseEventArgs e){pin=null;RefreshNote();}
+        protected override void OnMouseDoubleClick(MouseEventArgs e){if(Shape!=0){Expand?.Invoke();return;}pin=null;RefreshNote();}
         protected override void OnMouseMove(MouseEventArgs e){
-            if(drag is not Point a||!Capture)return;
+            if(drag is not Point a||!Capture){
+                if(Shape==0)foreach(var h in hits)if(h.Rect.Contains(e.Location)){
+                    Message?.Invoke(h.Point.Kind+" · "+h.Point.Name+h.Point.Level+(h.Point.Exit?" · "+h.Point.Info:""));break;
+                }
+                return;
+            }
+            if(Shape!=0){MoveHud?.Invoke(a);return;}
             var r=BoundsOfMap();MoveCenter(center.X+(a.X-e.X)/r.Width,center.Y+(a.Y-e.Y)/r.Height);drag=e.Location;
         }
         protected override void OnMouseCaptureChanged(EventArgs e){drag=null;}
@@ -149,13 +164,20 @@ sealed partial class AtlasWindow : Form {
             if(map==null)return;
             var g=e.Graphics;var rect=BoundsOfMap();
             g.SmoothingMode=SmoothingMode.AntiAlias;g.InterpolationMode=InterpolationMode.HighQualityBilinear;
+            var stateMap=g.Save();
+            if(Shape!=0){using var mask=Outline(Shape,Width,MapHeight,0);g.SetClip(mask);}
             g.DrawImage(map,rect);
             PointF ScreenAt(float x,float y)=>new(rect.X+x*rect.Width,rect.Y+y*rect.Height);
             using var shade=new SolidBrush(Color.FromArgb(222,14,20,21));
             using var amber=new SolidBrush(Sand);
             using var text=new SolidBrush(Color.WhiteSmoke);
             var occupied=new List<RectangleF>();
+            if(shot is {} player){
+                var at=ScreenAt(player.U,player.V);
+                occupied.Add(new(at.X-20,at.Y-20,40,40));
+            }
             PaintCourse(g,rect,occupied);
+            PaintPoints(g,rect,occupied);
             foreach(int i in Enumerable.Range(0,labels.Length).OrderBy(i=>i==target?0:1)){
                 var label=labels[i];
                 if(i!=target&&zoom<(label.Rank switch{2=>1.7f,3=>3f,_=>1f}))continue;
@@ -164,7 +186,7 @@ sealed partial class AtlasWindow : Form {
                 var name=label.Name;
                 var size=g.MeasureString(name,Font);
                 var r=new RectangleF(Math.Clamp(pos.X-size.Width/2,0,Math.Max(0,Width-size.Width-8)),Math.Clamp(pos.Y-size.Height-12,0,Math.Max(0,Height-size.Height-4)),size.Width+8,size.Height+4);
-                if(occupied.Any(other=>r.IntersectsWith(other)))continue;
+                if(!Fits(r)||occupied.Any(other=>r.IntersectsWith(other)))continue;
                 occupied.Add(r);g.FillRectangle(shade,r);
                 g.DrawString(name,Font,i==target||label.Rank==0?amber:text,r.X+4,r.Y+2);
                 g.FillEllipse(amber,pos.X-2.5f,pos.Y-2.5f,5,5);
@@ -189,6 +211,7 @@ sealed partial class AtlasWindow : Form {
                 g.FillEllipse(Brushes.DeepSkyBlue,p.X-7,p.Y-7,14,14);
                 g.DrawEllipse(ring,p.X-7,p.Y-7,14,14);
             }
+            g.Restore(stateMap);if(Shape!=0)PaintHud(g);
         }
         protected override void Dispose(bool disposing){if(disposing)map?.Dispose();base.Dispose(disposing);}
     }

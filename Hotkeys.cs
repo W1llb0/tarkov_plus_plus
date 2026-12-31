@@ -5,6 +5,7 @@ sealed class Hotkeys:NativeWindow,IDisposable{
     [DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mod,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
     public event Action<int>? Press;
+    public const Keys Hud=Keys.Control|Keys.Shift|Keys.H;
     public const Keys Atlas=Keys.Control|Keys.Shift|Keys.M;
     public const Keys Grid=Keys.Control|Keys.Shift|Keys.F7;
     public Hotkeys()=>CreateHandle(new CreateParams{Parent=new IntPtr(-3)});
@@ -17,5 +18,5 @@ sealed class Hotkeys:NativeWindow,IDisposable{
         if(m.Msg==0x312){Press?.Invoke((int)m.WParam);return;}
         base.WndProc(ref m);
     }
-    public void Dispose(){Remove(1);Remove(2);Remove(3);DestroyHandle();}
+    public void Dispose(){Remove(1);Remove(2);Remove(3);Remove(4);DestroyHandle();}
 }
