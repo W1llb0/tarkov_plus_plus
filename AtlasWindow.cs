@@ -41,7 +41,7 @@ sealed partial class AtlasWindow : Form {
         }
         Tool("−","Отдалить",()=>plan.Zoom(.75f));Tool("+","Приблизить",()=>plan.Zoom(1.33f));
         Tool("◐","Прозрачность",()=>Opacity=Opacity>.95?.78:Opacity>.7?.58:1);
-        Controls.Add(plan);Controls.Add(navigation);Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);
+        Controls.Add(plan);Controls.Add(NavigationBar());Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);
         plan.Message=s=>help.Text=s;
         location.Items.AddRange(Locations.Select(m=>(object)m.Label).ToArray());
         location.SelectedIndexChanged+=(_,_)=>LoadPlan();
@@ -112,7 +112,7 @@ sealed partial class AtlasWindow : Form {
             var p=labels[index];center=new(p.X,p.Y);target=index;zoom=4;RefreshNote();
         }
         void RefreshNote(){
-            Message?.Invoke(shot!=null?$"Позиция на {captured:HH:mm:ss}   ·   PrtSc в EFT обновит метку":pin.HasValue?"Ручная метка   ·   ПКМ заменить   ·   двойной щелчок убрать":"Колесо — масштаб   ·   ЛКМ — сдвиг   ·   ПКМ — моя метка");
+            Message?.Invoke(shot!=null?$"Позиция на {captured:HH:mm:ss}   ·   Новый снимок EFT обновит метку":pin.HasValue?"Ручная метка   ·   ПКМ заменить   ·   двойной щелчок убрать":"Колесо — масштаб   ·   ЛКМ — сдвиг   ·   ПКМ — моя метка");
             Invalidate();
         }
         RectangleF BoundsOfMap(){

@@ -10,7 +10,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <ApplicationIcon>TarkovPlus.ico</ApplicationIcon><Version>0.6.1-preview.2</Version>
+    <ApplicationIcon>TarkovPlus.ico</ApplicationIcon><Version>0.6.1-preview.3</Version>
   </PropertyGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" /><Using Include="System.Windows.Forms" /><Using Include="System.Drawing" /><Compile Remove="Tests/**" /></ItemGroup>
 <ItemGroup><EmbeddedResource Include="Goals.json" LogicalName="Goals.json"/></ItemGroup>

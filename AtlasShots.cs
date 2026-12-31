@@ -2,8 +2,25 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 sealed partial class AtlasWindow {
-    readonly CheckBox navigation=new(){Dock=DockStyle.Bottom,Height=30,Padding=new Padding(8,0,0,0),
-        Text="PrtSc   ·   Показать позицию и удалить новый снимок EFT",ForeColor=Sand};
+    readonly CheckBox navigation=new(){Dock=DockStyle.Fill,Padding=new Padding(8,0,0,0),
+        Text="Моя позиция по снимку EFT",ForeColor=Sand};
+    Control NavigationBar(){
+        var panel=new Panel{Dock=DockStyle.Bottom,Height=54,BackColor=Color.FromArgb(30,37,38)};
+        var note=new Label{Dock=DockStyle.Bottom,Height=24,Padding=new Padding(8,0,0,0),
+            ForeColor=Color.Gainsboro,Text="Новые снимки EFT удаляются без корзины"};
+        var guide=new Button{Dock=DockStyle.Right,Width=114,Text="Как настроить?",FlatStyle=FlatStyle.Flat,
+            ForeColor=Color.Aquamarine,Cursor=Cursors.Hand};
+        guide.FlatAppearance.BorderSize=0;
+        guide.Click+=(_,_)=>MessageBox.Show(this,
+            "1. В EFT открой настройки управления. Назначь действию «Скриншот» удобную свободную клавишу, например F6.\n\n"+
+            "2. Выбери локацию и включи «Моя позиция по снимку EFT». Карту можно скрыть через Ctrl + Shift + M.\n\n"+
+            "3. Вернись в игру и нажми назначенную клавишу. Стрелка показывает позицию и направление на момент снимка.\n\n"+
+            "Нужен снимок самой игры. Снимки Steam и Windows не содержат координат EFT.\n\n"+
+            "Пока режим включён, распознанные снимки удаляются без корзины даже при скрытой карте.",
+            "Как узнать свою позицию",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        panel.Controls.Add(navigation);panel.Controls.Add(guide);panel.Controls.Add(note);
+        return panel;
+    }
     FileSystemWatcher? watcher;
     CancellationTokenSource? session;
     int sequence;
@@ -58,10 +75,10 @@ sealed partial class AtlasWindow {
             };
             watcher.Error+=(_,_)=>{
                 if(token.IsCancellationRequested)return;
-                navigation.Checked=false;help.Text="Слежение прервано · включи PrtSc заново";
+                navigation.Checked=false;help.Text="Слежение прервано · включи позицию заново";
             };
             watcher.EnableRaisingEvents=true;
-            help.Text="Выбери карту и нажми PrtSc в EFT · работает и при скрытой карте";
+            help.Text="Вернись в EFT и нажми клавишу скриншота игры";
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception){
             navigation.Checked=false;help.Text="Нет доступа к Документы ↠ Escape from Tarkov ↠ Screenshots";
         }
