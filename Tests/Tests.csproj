@@ -2,4 +2,5 @@
 <PropertyGroup><TargetFramework>net9.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><OutputType>Exe</OutputType></PropertyGroup>
 <ItemGroup><Compile Include="../Market.cs"/><Compile Include="../Matcher.cs"/><Compile Include="../Updates.cs"/></ItemGroup>
 <ItemGroup><Compile Include="../Economy.cs"/><EmbeddedResource Include="../Goals.json" LogicalName="Goals.json"/></ItemGroup>
-<ItemGroup><Compile Include="../Vision.cs"/></ItemGroup></Project>
+<ItemGroup><Compile Include="../Vision.cs"/></ItemGroup><ItemGroup><Compile Include="../RaidShot.cs"/><EmbeddedResource Include="../tools/map-bounds.json" LogicalName="Atlas.bounds.json"/></ItemGroup>
+</Project>

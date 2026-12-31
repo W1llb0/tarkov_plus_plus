@@ -10,7 +10,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <ApplicationIcon>TarkovPlus.ico</ApplicationIcon><Version>0.6.1-preview.1</Version>
+    <ApplicationIcon>TarkovPlus.ico</ApplicationIcon><Version>0.6.1-preview.2</Version>
   </PropertyGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" /><Using Include="System.Windows.Forms" /><Using Include="System.Drawing" /><Compile Remove="Tests/**" /></ItemGroup>
 <ItemGroup><EmbeddedResource Include="Goals.json" LogicalName="Goals.json"/></ItemGroup>
@@ -24,4 +24,5 @@
   <EmbeddedResource Include="mini/plans/credits.txt" LogicalName="Atlas.credits.txt" />
   <EmbeddedResource Include="mini/plans/LICENSE.md" LogicalName="Atlas.license.md" />
 </ItemGroup>
+<ItemGroup><EmbeddedResource Include="tools/map-bounds.json" LogicalName="Atlas.bounds.json"/></ItemGroup>
 </Project>

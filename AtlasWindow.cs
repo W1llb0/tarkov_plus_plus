@@ -2,7 +2,7 @@ using System.Drawing.Drawing2D;
 using System.Text.Json;
 
 // Standalone desktop reference window. All coordinates are on the selected plan.
-sealed class AtlasWindow : Form {
+sealed partial class AtlasWindow : Form {
     static readonly (string File,string Label)[] Locations=[
         ("customs","Таможня"),("factory","Завод"),("woods","Лес"),("reserve","Резерв"),
         ("interchange","Развязка"),("shoreline","Берег"),("lighthouse","Маяк"),
@@ -41,7 +41,7 @@ sealed class AtlasWindow : Form {
         }
         Tool("−","Отдалить",()=>plan.Zoom(.75f));Tool("+","Приблизить",()=>plan.Zoom(1.33f));
         Tool("◐","Прозрачность",()=>Opacity=Opacity>.95?.78:Opacity>.7?.58:1);
-        Controls.Add(plan);Controls.Add(help);Controls.Add(bar);
+        Controls.Add(plan);Controls.Add(navigation);Controls.Add(help);navigation.CheckedChanged+=NavigationChanged;Controls.Add(bar);
         plan.Message=s=>help.Text=s;
         location.Items.AddRange(Locations.Select(m=>(object)m.Label).ToArray());
         location.SelectedIndexChanged+=(_,_)=>LoadPlan();
@@ -61,6 +61,7 @@ sealed class AtlasWindow : Form {
     void LoadPlan(){
         var id=Locations[location.SelectedIndex].File;
         var key=id switch{"streets"=>"streets-of-tarkov","labs"=>"the-lab",_=>id};
+        mapKey=key;sequence++;
         var labels=names.RootElement.GetProperty(key).EnumerateArray().Select(p=>
             new Landmark(p[0].GetSingle()/100000,p[1].GetSingle()/100000,p[3].GetString()!,p[5].GetInt32(),p[2].GetInt32())).ToArray();
         using var stream=Asset(id+".png");
@@ -77,14 +78,24 @@ sealed class AtlasWindow : Form {
             focus.SelectedIndex=1;plan.Zoom(1.2f);
         }
         location.SelectedIndex=0;
+        if(!plan.ShowShot(new RaidShot(163,-35,-1,-1),mapKey,DateTime.Now))throw new Exception("Atlas projection");
     }
-    protected override void Dispose(bool disposing){if(disposing)names.Dispose();base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){if(disposing){StopWatching();names.Dispose();}base.Dispose(disposing);}
     record Landmark(float X,float Y,string Name,int Rank,int Floor);
     sealed class PlanCanvas:Control{
         Bitmap? map;
         Landmark[] labels=[];
         PointF center=new(.5f,.5f);
         PointF? pin;
+        (float U,float V,float DU,float DV)? shot;
+        DateTime captured;
+        public void ClearShot(){shot=null;RefreshNote();}
+        public bool ShowShot(RaidShot fix,string key,DateTime time){
+            shot=fix.Project(key);
+            if(shot is not {} p)return false;
+            captured=time;target=-1;center=new(p.U,p.V);zoom=Math.Max(zoom,3);
+            RefreshNote();return true;
+        }
         Point? drag;
         float zoom=1;
         int target=-1;
@@ -94,14 +105,14 @@ sealed class AtlasWindow : Form {
             Cursor=Cursors.Hand;TabStop=true;
         }
         public void LoadImage(Bitmap image,Landmark[] points){
-            map?.Dispose();map=image;labels=points;pin=null;ResetView();
+            map?.Dispose();map=image;labels=points;shot=null;pin=null;ResetView();
         }
         public void ResetView(){center=new(.5f,.5f);target=-1;zoom=1;RefreshNote();}
         public void Go(int index){
             var p=labels[index];center=new(p.X,p.Y);target=index;zoom=4;RefreshNote();
         }
         void RefreshNote(){
-            Message?.Invoke(pin.HasValue?"Ручная метка   ·   ПКМ заменить   ·   двойной щелчок убрать":"Колесо — масштаб   ·   ЛКМ — сдвиг   ·   ПКМ — моя метка");
+            Message?.Invoke(shot!=null?$"Позиция на {captured:HH:mm:ss}   ·   PrtSc в EFT обновит метку":pin.HasValue?"Ручная метка   ·   ПКМ заменить   ·   двойной щелчок убрать":"Колесо — масштаб   ·   ЛКМ — сдвиг   ·   ПКМ — моя метка");
             Invalidate();
         }
         RectangleF BoundsOfMap(){
@@ -156,6 +167,20 @@ sealed class AtlasWindow : Form {
                 occupied.Add(r);g.FillRectangle(shade,r);
                 g.DrawString(name,Font,i==target||label.Rank==0?amber:text,r.X+4,r.Y+2);
                 g.FillEllipse(amber,pos.X-2.5f,pos.Y-2.5f,5,5);
+            }
+            if(shot is {} fix){
+                var pos=ScreenAt(fix.U,fix.V);
+                var state=g.Save();
+                g.TranslateTransform(pos.X,pos.Y);
+                g.RotateTransform(MathF.Atan2(fix.DV*rect.Height,fix.DU*rect.Width)*180/MathF.PI);
+                float unit=DeviceDpi/96f;g.ScaleTransform(unit,unit);
+                using var cone=new LinearGradientBrush(new Point(0,0),new Point(76,0),Color.FromArgb(155,57,255,194),Color.FromArgb(0,57,255,194));
+                g.FillPie(cone,-76,-76,152,152,-29,58);
+                PointF[] arrow=[new(15,0),new(-10,-10),new(-6,0),new(-10,10)];
+                using var edge=new Pen(Color.FromArgb(9,24,24),5){LineJoin=LineJoin.Round};
+                g.DrawPolygon(edge,arrow);g.FillPolygon(Brushes.Aquamarine,arrow);
+                g.DrawPolygon(Pens.White,arrow);g.Restore(state);
+                occupied.Add(new RectangleF(pos.X-20*unit,pos.Y-20*unit,40*unit,40*unit));
             }
             if(pin is PointF mark){
                 var p=ScreenAt(mark.X,mark.Y);

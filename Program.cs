@@ -102,7 +102,7 @@ partial class Dashboard:Form {
                     window.DrawToBitmap(buffer,new Rectangle(Point.Empty,window.Size));
                     buffer.Save(file+".png",System.Drawing.Imaging.ImageFormat.Png);
                 }
-                ToggleAtlas();atlas!.Verify();Snap(atlas,"atlas");ToggleAtlas();
+                ToggleAtlas();atlas!.Verify();await atlas.VerifyShots();Snap(atlas,"atlas");ToggleAtlas();
                 var firstItem=(Item)results.SelectedItem!;
                 var wasSaved=prefs.Favorites.Contains(firstItem.Id);
                 if(!wasSaved)favorite.PerformClick();
