@@ -79,7 +79,8 @@ partial class Dashboard{
         Add(state,492,585,450,35,"Загрузка каталога…",9,false,Ink,Muted).TextAlign=ContentAlignment.MiddleRight;
         Add(sync,949,585,39,35,"",9,false,Ink,Muted);sync.AccessibleName="Обновить цены";tips.SetToolTip(sync,"Запросить новые цены Tarkov.dev");
         Add(settings,9,626,189,39,"Цвета и комиссия",10,true,Ink,Muted).Click+=(_,_)=>Configure();
-        Add(hint,209,625,455,40,"",9,false,Ink,Muted);
+        Add(hint,209,625,273,40,"",9,false,Ink,Muted);
+        Add(atlasButton,486,625,173,40,"Карта",10,true,Field,Accent).Click+=(_,_)=>ToggleAtlas();
         Add(update,671,625,319,40,$"v{Release.Current}    ·    Проверить обновления",10,true,Field);
         update.Click+=async (_,_)=>await UpdateApp(false);
         artwork.Changed=()=>{if(!IsDisposed){results.Invalidate();if(results.SelectedItem is Item item){hero.Image=artwork[item.Id];if(hero.Image==null)_=artwork.Load(item.Id);}}};
@@ -188,7 +189,7 @@ partial class Dashboard{
         sample.Text=Title(i);tips.SetToolTip(sample,Title(i));
         subtitle.Text=$"{i.Width} × {i.Height} яч.     /     {Price(Slot(i))} за ячейку";
         subtitle.ForeColor=Tier(Slot(i));
-        hint.Text="Ctrl + F   Поиск     ·     Esc   Очистить     ·     Цены за 1 шт.";
+        hint.Text="Ctrl + F   Поиск   ·   Esc   Очистить";
         market.Text=i.Market;best.Text=Price(i.Best);seller.Text="ТОРГОВЕЦ    /    "+i.Trader.ToUpperInvariant();
         int q=(int)quantity.Value;
         var net=i.Net(q,prefs.Discount);var dealer=(long)i.Best*q;

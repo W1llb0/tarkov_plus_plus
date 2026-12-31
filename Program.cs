@@ -20,6 +20,13 @@ static class Program {
 partial class Dashboard:Form {
     readonly Hotkeys shortcuts=new();
     readonly ActionButton scanButton=new(){Symbol="scan"};
+    readonly ActionButton atlasButton=new();
+    AtlasWindow? atlas;
+    void ToggleAtlas(){
+        if(atlas?.Visible==true){atlas.Hide();return;}
+        atlas??=new AtlasWindow();
+        atlas.Show();
+    }
     int checks;
     static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TarkovPlus");
     readonly TextBox query=new();
@@ -67,7 +74,8 @@ partial class Dashboard:Form {
             if(!Environment.GetCommandLineArgs().Contains("--ui-test"))_=UpdateApp(true);
             shortcuts.Press+=id=>{
                 if(IsDisposed||recording||scanning||inventoryOpen)return;
-                if(id==1)_=Check();
+                if(id==3)ToggleAtlas();
+                else if(id==1)_=Check();
                 else if(id==2&&Enabled)_=Inventory();
             };
             notes.ItemHeight=LogicalToDeviceUnits(40);results.ItemHeight=LogicalToDeviceUnits(Row);Setup();await LoadMode();refresh.Start();
@@ -94,6 +102,7 @@ partial class Dashboard:Form {
                     window.DrawToBitmap(buffer,new Rectangle(Point.Empty,window.Size));
                     buffer.Save(file+".png",System.Drawing.Imaging.ImageFormat.Png);
                 }
+                ToggleAtlas();atlas!.Verify();Snap(atlas,"atlas");ToggleAtlas();
                 var firstItem=(Item)results.SelectedItem!;
                 var wasSaved=prefs.Favorites.Contains(firstItem.Id);
                 if(!wasSaved)favorite.PerformClick();
@@ -151,7 +160,7 @@ partial class Dashboard:Form {
         results.SelectedIndexChanged+=(_,_)=>{resetTab=true;quantity.Value=1;Display();};
         sync.Click+=async (_,_)=>await LoadMode(true);refresh.Tick+=async (_,_)=>await LoadMode(true);
         hide.Tick+=(_,_)=>{popup.Hide();hide.Stop();};
-        FormClosed+=(_,_)=>{lifetime.Cancel();shortcuts.Dispose();refresh.Dispose();hide.Dispose();popup.Dispose();};
+        FormClosed+=(_,_)=>{lifetime.Cancel();atlas?.Dispose();shortcuts.Dispose();refresh.Dispose();hide.Dispose();popup.Dispose();};
     }
     async Task UpdateApp(bool startup){
         if(!update.Enabled)return;
@@ -232,6 +241,7 @@ partial class Dashboard:Form {
         binding=data;recording=false;Setup();return true;
     }
     bool Bind(Keys data){
+        if(data==Hotkeys.Atlas)shortcuts.Remove(3);
         if(data==Hotkeys.Grid)shortcuts.Remove(2);
         return registered=shortcuts.Register(1,data);
     }
@@ -239,6 +249,10 @@ partial class Dashboard:Form {
         Save();
         if(!registered)Bind(binding);
         shortcuts.Remove(2);
+        shortcuts.Remove(3);
+        bool hasMapKey=binding!=Hotkeys.Atlas&&shortcuts.Register(3,Hotkeys.Atlas);
+        atlasButton.Text=hasMapKey?"Карта · Ctrl Shift M":"Открыть карту";
+        tips.SetToolTip(atlasButton,hasMapKey?"Открыть и скрыть карту · Ctrl + Shift + M":"Ctrl + Shift + M занято. Карта доступна по кнопке.");
         bool gridKey=binding!=Hotkeys.Grid&&shortcuts.Register(2,Hotkeys.Grid);
         scanButton.Text="Сканировать";
         tips.SetToolTip(scanButton,gridKey?"Выделить сетку инвентаря   ·   Ctrl + Shift + F7":"Выделить сетку инвентаря");

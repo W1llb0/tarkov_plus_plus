@@ -2,13 +2,13 @@
 const art=id=>'https://assets.tarkov.dev/'+id+'-image.webp'
 const atlas=['Локации','Боссы','Оружие','Боеприпасы','Броня','Ключи','Задания','Убежище','Крафты','Каппа','Медицина','Контейнеры']
 const categories=[null,null,'gun','ammo','armor','keys',null,null,null,null,'meds','container']
-const covers=['field.jpg','https://assets.tarkov.dev/killa-portrait.png',art('5447a9cd4bdc2dbd208b4567'),art('54527a984bdc2d4e668b4567'),art('64afc71497cf3a403c01ff38'),art('5448ba0b4bdc2d02308b456c'),'https://assets.tarkov.dev/657315ddab5a49b71f098853.webp',art('5d1b327086f7742525194449'),art('5d1b376e86f774252519444e'),art('5c093ca986f7740a1867ab12'),art('544fb45d4bdc2dee738b4568'),art('590c60fc86f77412b13fddcf')]
+const covers=['covers/customs.jpg','https://assets.tarkov.dev/killa-portrait.png',art('5447a9cd4bdc2dbd208b4567'),art('54527a984bdc2d4e668b4567'),art('64afc71497cf3a403c01ff38'),art('5448ba0b4bdc2d02308b456c'),'https://assets.tarkov.dev/657315ddab5a49b71f098853.webp',art('5d1b327086f7742525194449'),art('5d1b376e86f774252519444e'),art('5c093ca986f7740a1867ab12'),art('544fb45d4bdc2dee738b4568'),art('590c60fc86f77412b13fddcf')]
 function matches(i,j){
  if(j===3)return !!i.ammo
  if(j===4)return i.types.some(t=>['armor','helmet','armorPlate'].includes(t))
  return i.types.includes(categories[j])
 }
-const photo=src=>src&&(/^https:\/\/assets\.tarkov\.dev\/[a-z\d_.-]+$/i.test(src)||src==='field.jpg')?'<img loading="lazy" alt="" src="'+esc(src)+'">':''
+const photo=src=>src&&(/^https:\/\/assets\.tarkov\.dev\/[a-z\d_.-]+$/i.test(src)||src==='field.jpg'||/^covers\/[a-z0-9-]+\.(jpg|svg)$/.test(src))?'<img loading="lazy" alt="" src="'+esc(src)+'">':''
 function directory(){
  const counts=[wiki.maps.length,wiki.bosses.length,0,0,0,0,wiki.tasks.length,wiki.rooms.length,wiki.crafts.length,wiki.Goals.filter(g=>g.Kind==='Каппа').length]
  return atlas.map((title,j)=>'<button data-guide="'+j+'" class="cover c'+j+'">'+photo(covers[j])+'<span><small>'+String(j+1).padStart(2,'0')+' / '+(counts[j]||rows.filter(i=>matches(i,j)).length)+'</small>'+title+'</span></button>').join('')
@@ -18,8 +18,14 @@ function entry(name,caption,img,content){
  return '<details class="entry"><summary>'+photo(img)+'<span>'+esc(name)+'<small>'+esc(caption)+'</small></span></summary><article>'+content+'</article></details>'
 }
 function related(ids){return ids.filter(id=>items.has(id)).map(id=>part(id,1)).join('')}
+function mapBase(m){return ({'night-factory':'factory','the-lab':'labs','streets-of-tarkov':'streets','the-labyrinth':'labyrinth','ground-zero-21':'ground-zero','ground-zero-tutorial':'ground-zero','the-lab-dark':'labs'})[m.slug]||m.slug}
+function coverForMap(m){
+ const base=mapBase(m)
+ const night=['night-factory','the-lab-dark'].includes(m.slug)
+ return 'covers/'+base+(night?'-night':'')+(modelFiles[base]?'.jpg':'.svg')
+}
 function mapButton(m){
- const base=({'night-factory':'factory','the-lab':'labs','streets-of-tarkov':'streets','the-labyrinth':'labyrinth','ground-zero-21':'ground-zero','ground-zero-tutorial':'ground-zero','the-lab-dark':'labs'})[m.slug]||m.slug
+ const base=mapBase(m)
  const map=base==='end-of-the-line'?'':'<button class="map" data-slug="'+esc(m.slug)+'" data-map="'+esc(base)+'" data-place="'+esc(m.name)+'">Открыть карту  ⤢</button>'
  return modelFiles[base]?'<div class="mapChoice">'+map+'<button class="map" data-map="'+esc(base)+'" data-place="'+esc(m.name)+'" data-model="1" data-slug="'+esc(m.slug)+'">◇  3D-модель</button></div>':map
 }
@@ -27,7 +33,7 @@ function mapEntry(m){
  const map=mapButton(m)
  const enemies=wiki.bosses.filter(b=>m.bosses.includes(b.id))
  const faces=enemies.map(b=>'<button class="face" data-boss="'+esc(b.id)+'">'+photo(b.img)+esc(b.name)+'</button>').join('')
- return entry(m.name,[m.minutes&&m.minutes+' мин',m.players&&m.players+' игроков','Выходы · '+m.exits.length].filter(Boolean).join('   /   '),enemies[0]?.img||'field.jpg',
+ return entry(m.name,[m.minutes&&m.minutes+' мин',m.players&&m.players+' игроков','Выходы · '+m.exits.length].filter(Boolean).join('   /   '),coverForMap(m),
  map+'<p>'+esc(m.text)+'</p>'+section('Выходы',m.exits.map(x=>'<div class="exit">'+esc(x)+'</div>').join(''))+section('Боссы и свита',faces)+section('Ключи',related(m.keys)))
 }
 function bossEntry(b){
